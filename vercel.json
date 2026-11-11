@@ -4,7 +4,8 @@
   "git": {
     "deploymentEnabled": {
       "adaptive": false,
-      "final-exam": false
+      "final-exam": false,
+      "stygian": false
     }
   }
 }

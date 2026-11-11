@@ -5,7 +5,23 @@ Last updated: **2026-11-11 (Wed)**. Exam 4 is **Wed 2026-12-02**; the Final Exam
 - **Approved plan:** `C:\Users\thale\.claude\plans\c-users-thale-donloads-mth-263-calculus-federated-moth.md`.
 - **Older handoff:** `PROJECT_CONTEXT.md`, which describes the site as it was before this work.
 
-## Stygian look ("The Forgotten Library", 2026-11-11): branch `stygian`, local only, NOT pushed
+## LIVE since 2026-11-11, 07:03 ET: the Final Exam environment and the Stygian first look
+
+- **Push:** you asked "push everything to main" (after choosing to back up first: a CSV from `/admin` plus a Neon branch). `stygian` (`9db3a47`) was pushed to `main` as a fast-forward from `8734896`.
+- **Deploy:** Vercel ran migration 0003 and the seed (the 102 Final Exam questions) and went live within about a minute.
+- **Checked signed out on https://math-study-h4h3.vercel.app:**
+  - `/`, `/signin` and `/admin` answer 200, and `/signin` is Stygian (`theme-color #0b080b`).
+  - `/dashboard` and `/final-exam` send you to sign-in.
+  - The library picture and the Final Exam figures are served.
+  - No account was created on the live site.
+- **Local refs:** `main`, `origin/main` and `stygian` were all `9db3a47` at the push. The `mth263-fix` worktree (on `main`) was fast-forwarded too.
+- **Branch `stygian` continues** for checkpoints 2–5. `vercel.json` now turns off its preview builds, like `adaptive` and `final-exam`, so pushing the branch never builds against the live database. Pushing `main` publishes, so ask first.
+- **Still open:**
+  - Chapter 3's wording (screenshots).
+  - The Final Exam decisions in `WEBSITE_IDEAS.md`.
+  - Checkpoints 2–5 of the Stygian look.
+
+## Stygian look ("The Forgotten Library", 2026-11-11): branch `stygian`; checkpoint 1 is live (see above)
 
 **Sources:**
 - Spec: `Downloads\MTH263_Stygian_Visual_Design_Specification` (.md, .docx and .pdf; v2.1).
@@ -68,7 +84,7 @@ Last updated: **2026-11-11 (Wed)**. Exam 4 is **Wed 2026-12-02**; the Final Exam
 - 4: landing, sign-in and admin.
 - 5: polish (the gold divider between major sections, corner ornaments on hero cards only, states, motion).
 
-## Final Exam environment (2026-11-10, updated 2026-11-11): branch `final-exam` (pushed to `origin/final-exam`), NOT live
+## Final Exam environment (2026-11-10, updated 2026-11-11): branch `final-exam`; LIVE since 2026-11-11 through `main` (see the top)
 
 Briefs: `Downloads\MTH263_Final_Exam_Route_and_Dashboard_Brief.docx`, and its update `Downloads\MTH263_Final_Exam_Brief.docx` (the only change: Chapter 3's Review Exercises 367–391 join the pool, 102 questions in all). Plan: `~/.claude/plans/c-users-thale-downloads-mth263-final-exa-shimmering-wolf.md`.
 Git: `main` = `adaptive` = `8734896` (live). `final-exam` was branched from it and is pushed to `origin/final-exam`. Nothing is merged into `main`.
