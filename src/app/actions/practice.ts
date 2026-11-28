@@ -1,8 +1,11 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
+import { attempts } from "@/db/schema";
 import { requireStudent } from "@/lib/auth";
+import { contextFromToken } from "@/lib/exam4-test";
 import { PROBLEM_ID_RE as ID_RE, UUID_RE } from "@/lib/ids";
 import {
   openAttempt,
@@ -41,13 +44,24 @@ export async function assistAction(attemptId: string, kind: AssistKind, hintsSho
   await recordAssist(db, student.id, attemptId, kind, Number.isFinite(hintsShown) ? hintsShown : 1);
 }
 
-/** `seconds` is the on-screen time not yet saved (the rest arrives through /api/time). */
-export async function rateAction(attemptId: string, rating: "got_it" | "shaky" | "lost", seconds = 0): Promise<RateOutcome | { error: string }> {
+/**
+ * `seconds` is the on-screen time not yet saved (the rest arrives through /api/time). `context` is
+ * the Exam 4 Test place the problem was opened from ("x" or "w:<item>:<step>"); it is checked
+ * against the attempt's problem, and anything that doesn't fit is ignored.
+ */
+export async function rateAction(
+  attemptId: string,
+  rating: "got_it" | "shaky" | "lost",
+  seconds = 0,
+  context: string | null = null,
+): Promise<RateOutcome | { error: string }> {
   const student = await requireStudent();
   if (!UUID_RE.test(attemptId) || !["got_it", "shaky", "lost"].includes(rating)) return { error: "That rating could not be saved." };
   const db = await getDb();
   try {
-    const out = await rateAttempt(db, student.id, attemptId, rating, new Date(), { seconds: Number(seconds) || 0 });
+    const [row] = context ? await db.select({ problemId: attempts.problemId }).from(attempts).where(eq(attempts.id, attemptId)) : [];
+    const testContext = row ? contextFromToken(row.problemId, context) : null;
+    const out = await rateAttempt(db, student.id, attemptId, rating, new Date(), { seconds: Number(seconds) || 0, context: testContext });
     revalidatePath("/", "layout");
     return out;
   } catch (err) {

@@ -2,7 +2,7 @@
  * Loads everything the adaptive planner needs for one student (a handful of queries) and runs it.
  * Pages and actions call loadStudentModel(); the planning itself is pure (src/lib/engine.ts).
  */
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, ne } from "drizzle-orm";
 import type { Difficulty } from "../../content/types";
 import type { Q } from "../db/client";
 import {
@@ -27,7 +27,7 @@ import { type Prep, type Routes, routesFor } from "../lib/prep";
 import type { ReasonLookup } from "../lib/reasons";
 import { type Rules, resolveRules } from "../lib/rules";
 import { loadChecks } from "./checklist";
-import { prepProblemIds } from "./prep";
+import { plannedProblemIds } from "./prep";
 import { examFor, studentFor } from "./settings";
 
 export type ProblemLite = {
@@ -78,11 +78,16 @@ export type Loaded = {
 export async function loadStudentModel(q: Q, student: Student, now = new Date(), prep: Prep = "exam4"): Promise<Loaded> {
   const today = todayISO(now);
   const recentSince = new Date(now.getTime() - 4 * 86_400_000);
-  // Only this preparation's problems, and so only its attempts, reviews, ticks and sessions.
-  const mine = prepProblemIds(q, prep);
+  // Only this preparation's problems, and so only its attempts, reviews, ticks and sessions. The Exam 4
+  // Test's own sections (kind "test") stay out: they are practiced from the test page, never planned.
+  const mine = plannedProblemIds(q, prep);
   const [settingsRows, secs, probs, stats, atts, pending, sessions, recent, ticked] = await Promise.all([
     q.select().from(settings).where(eq(settings.id, 1)),
-    q.select().from(sections).where(eq(sections.preparation, prep)).orderBy(asc(sections.sort)),
+    q
+      .select()
+      .from(sections)
+      .where(and(eq(sections.preparation, prep), ne(sections.kind, "test")))
+      .orderBy(asc(sections.sort)),
     q
       .select({
         id: problems.id,

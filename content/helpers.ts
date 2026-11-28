@@ -15,6 +15,8 @@ type ProblemInput = {
   check: Check | Check[];
   figure?: PlotSpec;
   image?: ProblemImage;
+  /** "professor" for a problem copied from the instructor's review sheet (see ProblemSeed.source). */
+  source?: ProblemSeed["source"];
 };
 
 /** Builds the problems for one section with consistent ids and sort order. */
@@ -36,6 +38,7 @@ export function sectionProblems(section: SectionId, items: ProblemInput[]): Prob
       steps,
       check: p.check,
       sort: isOpenstax ? (p.n as number) : 10_000 + i,
+      ...(p.source ? { source: p.source } : {}),
     };
   });
 }

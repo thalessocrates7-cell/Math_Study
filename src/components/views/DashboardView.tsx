@@ -1,7 +1,8 @@
-import { ArrowRight, BadgeCheck, CalendarDays, ChevronRight, CircleCheck, RotateCcw, Trophy } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarDays, ChevronRight, CircleCheck, ClipboardCheck, RotateCcw, Trophy } from "lucide-react";
 import Link from "next/link";
 import { FINAL_POOL } from "@content/index";
 import { problemLabel, RatingPill } from "@/components/Badges";
+import { ScoreStrip } from "@/components/exam4/ScoreStrip";
 import { PageTransition } from "@/components/PageTransition";
 import { ProgressBar } from "@/components/Progress";
 import { StudyCard } from "@/components/session/StudyCard";
@@ -12,10 +13,20 @@ import { requireStudent } from "@/lib/auth";
 import { defaultSection, planHref } from "@/lib/checklist";
 import { computeCoverage } from "@/lib/coverage";
 import { clockHHMM, formatFullDate, formatLongDate, greeting } from "@/lib/dates";
-import { countdownLabel, countdownTo, formatExamTime, practiceLink, type Prep } from "@/lib/prep";
+import { countdownLabel, countdownTo, formatExamTime, practiceLink, type Prep, TEST_BASE } from "@/lib/prep";
 import { loadChecks } from "@/server/checklist";
+import { getTestSettings, loadTestOverview, predictionFor } from "@/server/exam4-test";
 import { loadStudentModel } from "@/server/model";
 import { dashboardStats, loadStudentState, sectionProgress } from "@/server/progress";
+
+/** The Exam 4 Test's card on the Integration Review Dashboard (null when the test is off). */
+async function testCardData(db: Awaited<ReturnType<typeof getDb>>, student: Awaited<ReturnType<typeof requireStudent>>, now: Date) {
+  const settings = await getTestSettings(db);
+  if (!settings.enabled) return null;
+  const [overview, prediction] = await Promise.all([loadTestOverview(db, student.id), predictionFor(db, student, now)]);
+  const tried = overview.rows.filter((r) => r.status !== "new").length;
+  return { tried, total: overview.rows.length, prediction };
+}
 
 /**
  * The Dashboard of either environment: Integration Review (/dashboard) or the Final Exam
@@ -25,7 +36,12 @@ export async function DashboardView({ prep }: { prep: Prep }) {
   const student = await requireStudent();
   const db = await getDb();
   const now = new Date();
-  const [state, loaded, checked] = await Promise.all([loadStudentState(db, student.id, prep), loadStudentModel(db, student, now, prep), loadChecks(db, student.id, prep)]);
+  const [state, loaded, checked, test] = await Promise.all([
+    loadStudentState(db, student.id, prep),
+    loadStudentModel(db, student, now, prep),
+    loadChecks(db, student.id, prep),
+    prep === "exam4" ? testCardData(db, student, now) : Promise.resolve(null),
+  ]);
   const { routes, today } = loaded;
   const final = prep === "final";
   const stats = dashboardStats(state, today);
@@ -130,6 +146,37 @@ export async function DashboardView({ prep }: { prep: Prep }) {
             </Link>
           </div>
         </div>
+
+        {test ? (
+          <section className="card test-card" aria-labelledby="test-card-title">
+            <div className="test-card-main">
+              <span className="stat-icon tone-accent" aria-hidden="true">
+                <ClipboardCheck size={20} />
+              </span>
+              <div className="stack-sm">
+                <h2 id="test-card-title" className="card-title" style={{ marginBottom: 0 }}>
+                  Exam 4 Test
+                </h2>
+                <p className="small text-2">
+                  The review sheet, harder exam-style problems and true/false, with walk-throughs. {test.tried} of {test.total} tried.
+                </p>
+              </div>
+            </div>
+            <div className="test-card-score">
+              <p className="small">
+                Predicted <strong className="num">{test.prediction.median}%</strong>{" "}
+                <span className="text-2">
+                  (likely {test.prediction.low}–{test.prediction.high}%, for fun)
+                </span>
+              </p>
+              <ScoreStrip low={test.prediction.low} high={test.prediction.high} median={test.prediction.median} compact />
+            </div>
+            <Link className="btn btn-secondary" href={TEST_BASE}>
+              Open the Exam 4 Test
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </section>
+        ) : null}
 
         {stats.dueNow > 0 ? (
           <div className="due-banner">

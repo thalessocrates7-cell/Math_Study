@@ -1,10 +1,11 @@
 import { Download, Trash } from "lucide-react";
 import type { Metadata } from "next";
 import { purgeStudentsAction } from "@/app/actions/admin";
-import { FinalExamSettingsForm, SettingsForm } from "@/components/admin/SettingsForm";
+import { FinalExamSettingsForm, SettingsForm, TestSettingsForm } from "@/components/admin/SettingsForm";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { getDb } from "@/db/client";
 import { requireAdmin } from "@/lib/auth";
+import { getTestSettings } from "@/server/exam4-test";
 import { getSettings } from "@/server/settings";
 import { PageTransition } from "@/components/PageTransition";
 
@@ -16,7 +17,7 @@ export default async function AdminSettingsPage({ searchParams }: Props) {
   await requireAdmin();
   const sp = await searchParams;
   const db = await getDb();
-  const settings = await getSettings(db);
+  const [settings, test] = await Promise.all([getSettings(db), getTestSettings(db)]);
   return (
     <PageTransition>
       <div className="page page-narrow">
@@ -42,6 +43,16 @@ export default async function AdminSettingsPage({ searchParams }: Props) {
               Exam
             </h2>
             <SettingsForm examName={settings.examName} examDate={settings.examDate} />
+          </section>
+          <section className="card" aria-labelledby="test-title">
+            <h2 id="test-title" className="card-title">
+              Exam 4 Test
+            </h2>
+            <p className="small text-2" style={{ marginBottom: 12 }}>
+              The review sheet, exam-style problems, true/false, walk-throughs, mock exams and the score predictor (/exam-4-test). The format below
+              sets the full mock exam and the predictor&apos;s time and points.
+            </p>
+            <TestSettingsForm value={test} />
           </section>
           <section className="card" aria-labelledby="final-title">
             <h2 id="final-title" className="card-title">

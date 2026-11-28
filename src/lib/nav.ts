@@ -1,9 +1,10 @@
-import { FINAL_BASE, isFinalPath } from "./prep";
+import { FINAL_BASE, isFinalPath, TEST_BASE } from "./prep";
 
 /**
  * Which sidebar item is the current page. A practice problem belongs to the place it was opened
- * from: today's session (?s=), the Review Queue (?item=), or otherwise the Study Plan. The Final
- * Exam's pages (/final-exam/...) work the same way inside their own sidebar.
+ * from: today's session (?s=), the Review Queue (?item=), the Exam 4 Test (?x= or a walk-through's
+ * ?w=, and the test's own problems T1-… to T8-…), or otherwise the Study Plan. The Final Exam's
+ * pages (/final-exam/...) work the same way inside their own sidebar.
  */
 export function navPath(pathname: string, search: { get(name: string): string | null }): string {
   const final = isFinalPath(pathname);
@@ -12,6 +13,7 @@ export function navPath(pathname: string, search: { get(name: string): string | 
   const base = final ? FINAL_BASE : "";
   if (search.get("s")) return `${base}/session`;
   if (search.get("item")) return `${base}/review`;
+  if (!final && (search.get("x") || search.get("w") || /^\/practice\/T[0-9]-/.test(rest))) return TEST_BASE;
   return `${base}/plan`;
 }
 

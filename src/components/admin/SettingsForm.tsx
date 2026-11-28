@@ -2,7 +2,61 @@
 
 import { CircleExclamationPoint } from "lucide-react";
 import { useActionState } from "react";
-import { saveFinalSettingsAction, saveSettingsAction, type SettingsState } from "@/app/actions/admin";
+import { saveFinalSettingsAction, saveSettingsAction, saveTestSettingsAction, type SettingsState } from "@/app/actions/admin";
+import type { TestSettings } from "@/lib/test-settings";
+
+/** The Exam 4 Test: whether students see it, and the real exam's format (full mock and predictor). */
+export function TestSettingsForm({ value }: { value: TestSettings }) {
+  const [state, action, pending] = useActionState<SettingsState, FormData>(saveTestSettingsAction, {});
+  return (
+    <form action={action} className="stack">
+      {state.error ? (
+        <div className="alert alert-error" role="alert">
+          <CircleExclamationPoint size={18} aria-hidden="true" />
+          <span>{state.error}</span>
+        </div>
+      ) : null}
+      <label className="checkbox">
+        <input type="checkbox" name="testEnabled" defaultChecked={value.enabled} />
+        <span>Students see the Exam 4 Test (sidebar item, Dashboard card and its pages)</span>
+      </label>
+      <div className="grid grid-4">
+        <div className="field">
+          <label className="label" htmlFor="testMinutes">
+            Exam length (min)
+          </label>
+          <input id="testMinutes" name="testMinutes" type="number" min={10} max={300} className="input" defaultValue={value.minutes} required />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="testProblems">
+            Problems
+          </label>
+          <input id="testProblems" name="testProblems" type="number" min={1} max={30} className="input" defaultValue={value.problems} required />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="testTf">
+            True/false
+          </label>
+          <input id="testTf" name="testTf" type="number" min={0} max={30} className="input" defaultValue={value.tf} required />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="testTfShare">
+            True/false share (%)
+          </label>
+          <input id="testTfShare" name="testTfShare" type="number" min={0} max={60} className="input" defaultValue={value.tfShare} required />
+        </div>
+      </div>
+      <div className="cluster">
+        <button className="btn btn-primary" type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save"}
+        </button>
+        <span className="small" role="status">
+          {state.ok ? "Saved. New full mocks and the predictor use this format." : ""}
+        </span>
+      </div>
+    </form>
+  );
+}
 
 export function SettingsForm({ examName, examDate }: { examName: string; examDate: string }) {
   const [state, action, pending] = useActionState<SettingsState, FormData>(saveSettingsAction, {});

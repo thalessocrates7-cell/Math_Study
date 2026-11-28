@@ -85,13 +85,47 @@ export type ProblemSeed = {
   check: Check | Check[];
   /** Ordering within the section (OpenStax number; originals sort after). */
   sort: number;
+  /**
+   * Where the problem comes from. Left out, it follows `openstax` (an OpenStax exercise, or an
+   * original). "professor" marks a problem copied from the instructor's own review sheet.
+   */
+  source?: "openstax" | "original" | "professor";
 };
 
-/** Integration Review sections (4.1 ... 5.7), then the Final Exam's chapters ("2" ... "5"; see final-exam.ts). */
-export type SectionId = "4.1" | "4.2" | "4.10" | "5.1" | "5.2" | "5.3" | "5.4" | "5.5" | "5.6" | "5.7" | "2" | "3" | "4" | "5";
+/**
+ * Integration Review sections (4.1 ... 5.7), the Exam 4 Test's topics ("T1" ... "T8"; see
+ * exam-4-test.ts), then the Final Exam's chapters ("2" ... "5"; see final-exam.ts).
+ */
+export type SectionId =
+  | "4.1"
+  | "4.2"
+  | "4.10"
+  | "5.1"
+  | "5.2"
+  | "5.3"
+  | "5.4"
+  | "5.5"
+  | "5.6"
+  | "5.7"
+  | "T1"
+  | "T2"
+  | "T3"
+  | "T4"
+  | "T5"
+  | "T6"
+  | "T7"
+  | "T8"
+  | "2"
+  | "3"
+  | "4"
+  | "5";
 
-/** Core sections are on Exam 4. Supplementary sections are optional extra practice and never count toward it. */
-export type SectionKind = "core" | "supplementary";
+/**
+ * Core sections are on Exam 4. Supplementary sections are optional extra practice and never count
+ * toward it. Test sections hold the Exam 4 Test's own problems (the review sheet, exam-style
+ * problems and true/false); the adaptive planner never schedules them.
+ */
+export type SectionKind = "core" | "supplementary" | "test";
 
 /**
  * A skill (concept tag). `prerequisites` are skills it builds on, written "section:skill"

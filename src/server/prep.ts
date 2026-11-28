@@ -2,7 +2,7 @@
  * Database side of the two preparations (src/lib/prep.ts). A problem's preparation is its section's,
  * so these helpers scope attempts, reviews and ticks without a column of their own that could disagree.
  */
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { Q } from "../db/client";
 import { problems, sections } from "../db/schema";
 import type { Prep } from "../lib/prep";
@@ -14,6 +14,18 @@ export function prepProblemIds(q: Q, prep: Prep) {
     .from(problems)
     .innerJoin(sections, eq(sections.id, problems.sectionId))
     .where(eq(sections.preparation, prep));
+}
+
+/**
+ * Subquery: the problems the adaptive planner works with: one preparation's, without the Exam 4
+ * Test's own sections (kind "test"), which are practiced from the test page and never planned.
+ */
+export function plannedProblemIds(q: Q, prep: Prep) {
+  return q
+    .select({ id: problems.id })
+    .from(problems)
+    .innerJoin(sections, eq(sections.id, problems.sectionId))
+    .where(and(eq(sections.preparation, prep), ne(sections.kind, "test")));
 }
 
 /** The preparation a problem belongs to, or null for an unknown problem. */

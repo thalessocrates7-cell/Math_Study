@@ -6,6 +6,7 @@ import {
   FINAL_SECTIONS,
   SECTIONS,
   SMALL_PLAN,
+  TEST_SECTIONS,
   type Difficulty,
   type ProblemSeed,
 } from "../../content/index";
@@ -41,7 +42,7 @@ function toRow(p: ProblemSeed): typeof s.problems.$inferInsert {
     steps: p.steps,
     check: p.check,
     sort: p.sort,
-    source: p.openstax === null ? "original" : "openstax",
+    source: p.source ?? (p.openstax === null ? "original" : "openstax"),
   };
 }
 
@@ -51,8 +52,13 @@ function toRow(p: ProblemSeed): typeof s.problems.$inferInsert {
  * content/ unless an admin edited them.
  */
 export async function seedDatabase(db: DB, opts: { force?: boolean } = {}): Promise<{ inserted: number }> {
-  // Integration Review sections, then the Final Exam's chapters (their own preparation).
-  const all = [...SECTIONS.map((sec) => ({ sec, preparation: "exam4" as const })), ...FINAL_SECTIONS.map((sec) => ({ sec, preparation: "final" as const }))];
+  // Integration Review sections, the Exam 4 Test's sections (also Integration Review's, kind "test"),
+  // then the Final Exam's chapters (their own preparation).
+  const all = [
+    ...SECTIONS.map((sec) => ({ sec, preparation: "exam4" as const })),
+    ...TEST_SECTIONS.map((sec) => ({ sec, preparation: "exam4" as const })),
+    ...FINAL_SECTIONS.map((sec) => ({ sec, preparation: "final" as const })),
+  ];
   for (const { sec, preparation } of all) {
     const values = { title: sec.title, objectives: sec.objectives, concepts: sec.concepts, sort: sec.sort, url: sec.url, kind: sec.kind, preparation };
     await db
@@ -84,6 +90,7 @@ export async function seedDatabase(db: DB, opts: { force?: boolean } = {}): Prom
             steps: sql`excluded.steps`,
             check: sql`excluded.check`,
             sort: sql`excluded.sort`,
+            source: sql`excluded.source`,
             updatedAt: sql`now()`,
           },
           setWhere: sql`${s.problems.editedByAdmin} = false`,

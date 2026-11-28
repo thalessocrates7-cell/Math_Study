@@ -16,6 +16,7 @@ import {
   type Student,
 } from "../db/schema";
 import { addDays } from "../lib/dates";
+import { PROBLEM_ID_RE } from "../lib/ids";
 import { summarize } from "../lib/mastery";
 import { ensureAssignments, getPools, rebalanceAllStudents, savePlanConfigs, studentsWithProblems, type PlanCounts } from "./plan";
 
@@ -336,7 +337,7 @@ export type ProblemInput = {
 };
 
 export function validateProblemInput(input: ProblemInput, knownSections: string[]): string | null {
-  if (!/^[0-9]+\.[0-9]+-[A-Za-z0-9]+$/.test(input.id)) return "ID must look like 5.2-80 or 5.4-o4 (section, a dash, then a number or code).";
+  if (!PROBLEM_ID_RE.test(input.id)) return "ID must look like 5.2-80, 5.4-o4, 2-208 or T5-v9 (section, a dash, then a number or code).";
   if (!knownSections.includes(input.sectionId)) return "Choose a section.";
   if (!input.id.startsWith(`${input.sectionId}-`)) return `ID must start with "${input.sectionId}-".`;
   if (!["F", "C", "Ch"].includes(input.difficulty)) return "Choose a difficulty.";

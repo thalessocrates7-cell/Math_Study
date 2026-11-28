@@ -17,8 +17,11 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Check, ConceptSeed, PlotSpec, ProblemImage, Step } from "../../content/types";
 import type { Availability } from "../lib/availability";
+import type { MockAnswers, MockKind, MockResults } from "../lib/mock";
+import type { TestProfile } from "../lib/predictor";
 import type { Reason } from "../lib/reasons";
 import type { RulesOverride } from "../lib/rules";
+import type { TestSettingsOverride } from "../lib/test-settings";
 
 export const difficulty = pgEnum("difficulty", ["F", "C", "Ch"]);
 export const rating = pgEnum("rating", ["got_it", "shaky", "lost", "skipped"]);
@@ -29,7 +32,8 @@ export const rating = pgEnum("rating", ["got_it", "shaky", "lost", "skipped"]);
 export const attemptOrigin = pgEnum("attempt_origin", ["plan", "review", "browse", "challenge", "lookback", "extra"]);
 export const reviewReason = pgEnum("review_reason", ["got_it", "shaky", "lost", "similar", "easier"]);
 export const reviewStatus = pgEnum("review_status", ["pending", "done"]);
-export const sectionKind = pgEnum("section_kind", ["core", "supplementary"]);
+/** core = on Exam 4; supplementary = optional (4.1, 4.2); test = the Exam 4 Test's own problems (never planned). */
+export const sectionKind = pgEnum("section_kind", ["core", "supplementary", "test"]);
 export const problemSource = pgEnum("problem_source", ["openstax", "original", "professor"]);
 export const sessionStatus = pgEnum("session_status", ["active", "paused", "completed"]);
 export const itemTrack = pgEnum("item_track", ["challenge", "reinforcement", "new", "lookback", "extra"]);
@@ -58,6 +62,8 @@ export const students = pgTable("students", {
   finalAvailability: jsonb("final_availability").$type<Availability | null>(),
   /** The student's own Final Exam date (e.g. a make-up); null means the class date in settings. */
   finalExamDateOverride: date("final_exam_date_override", { mode: "string" }),
+  /** What the student told the Exam 4 Test's score predictor (past exam scores, sleep, stress). */
+  testProfile: jsonb("test_profile").$type<TestProfile>().notNull().default({}),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -285,8 +291,36 @@ export const settings = pgTable("settings", {
   finalExamName: text("final_exam_name"),
   finalExamDate: date("final_exam_date", { mode: "string" }),
   finalExamTime: text("final_exam_time"),
+  /** The Exam 4 Test: on/off and the real exam's format; anything missing uses TEST_DEFAULTS. */
+  testSettings: jsonb("test_settings").$type<TestSettingsOverride>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * A timed mock exam on the Exam 4 Test. The questions are fixed when it starts; answers save as the
+ * student goes; results are filled in when it is submitted (or when time runs out and it is opened).
+ */
+export const mockRuns = pgTable(
+  "mock_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studentId: uuid("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
+    /** "full" (the real exam's format) or "quick" (a short check). */
+    kind: text("kind").$type<MockKind>().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Time is up at this moment; answers saved later are ignored. */
+    deadline: timestamp("deadline", { withTimezone: true }).notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    /** The problem ids, in the order shown. */
+    itemIds: jsonb("item_ids").$type<string[]>().notNull(),
+    answers: jsonb("answers").$type<MockAnswers>().notNull().default({}),
+    /** Per question, set at submission; self-checked questions are updated afterwards. */
+    results: jsonb("results").$type<MockResults | null>(),
+    /** Percent of the points (0–100), counting self-checked questions once they are marked. */
+    score: doublePrecision("score"),
+  },
+  (t) => [index("mock_runs_student_idx").on(t.studentId, t.startedAt)],
+);
 
 export const adminLoginAttempts = pgTable(
   "admin_login_attempts",
@@ -314,3 +348,4 @@ export type AttemptOrigin = Attempt["origin"];
 export type ItemTrack = SessionItem["track"];
 export type ItemStatus = SessionItem["status"];
 export type Preparation = Section["preparation"];
+export type MockRun = typeof mockRuns.$inferSelect;

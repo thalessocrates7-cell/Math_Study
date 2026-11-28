@@ -28,6 +28,7 @@ import { followUpsToClose, ratingMessage, scheduleAfterRating, type ScheduledRat
 import { DEFAULT_RULES } from "../lib/rules";
 import { overflowToDrop, type PlannedItem } from "../lib/session-builder";
 import { difficultyToLevel, neighbors, nextUnchecked, planHref } from "../lib/checklist";
+import { nextInTest, type TestContext } from "../lib/exam4-test";
 import { type Prep, practiceLink, routesFor } from "../lib/prep";
 import { loadChecks } from "./checklist";
 import { loadStudentModel } from "./model";
@@ -161,6 +162,10 @@ export type RateOutcome = {
  * closing follow-ups that are no longer needed, and class timing. Inside a study session it also
  * inserts an easier problem right away after a Lost and a bridge look-back once a new unit is under
  * way, then moves planned new problems to next time if those insertions run past the session length.
+ *
+ * On the Exam 4 Test (`opts.context`, already checked against the problem), a Lost opens the item's
+ * walk-through instead of a random easier problem, and the next page follows the test: the next
+ * item, the next walk-through step, or back to the item after the last step.
  */
 export async function rateAttempt(
   db: DB,
@@ -168,7 +173,7 @@ export async function rateAttempt(
   attemptId: string,
   rating: ScheduledRating,
   now = new Date(),
-  opts: { seconds?: number } = {},
+  opts: { seconds?: number; context?: TestContext | null } = {},
 ): Promise<RateOutcome> {
   return db.transaction(async (tx) => {
     const [attempt] = await tx.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.studentId, studentId)));
@@ -178,11 +183,16 @@ export async function rateAttempt(
     const today = todayISO(now);
     // The problem's preparation: everything after the rating stays inside it (its plan, its pages).
     const prep: Prep = (await prepOfSection(tx, problem.sectionId)) ?? "exam4";
+    // A study session's own flow wins over the test's (a session never opens a test item anyway).
+    const context = !attempt.sessionItemId && prep === "exam4" ? (opts.context ?? null) : null;
 
     if (attempt.ratedAt && attempt.rating) {
-      const next = attempt.sessionItemId
-        ? await nextInSession(tx, studentId, attempt.sessionItemId, prep)
-        : await nextAfter(tx, { studentId, problem, attempt, today, easierItem: null, prep });
+      let next: { nextHref: string; nextLabel: string };
+      if (attempt.sessionItemId) next = await nextInSession(tx, studentId, attempt.sessionItemId, prep);
+      else if (context && attempt.rating !== "skipped") {
+        const t = nextInTest(context, attempt.rating);
+        next = { nextHref: t.href, nextLabel: t.label };
+      } else next = await nextAfter(tx, { studentId, problem, attempt, today, easierItem: null, prep });
       return { rating: attempt.rating, message: "Your rating was already saved.", ...next, dueDate: attempt.nextReviewDate, alreadyRated: true };
     }
 
@@ -238,7 +248,8 @@ export async function rateAttempt(
     const result = scheduleAfterRating({
       rating,
       problem: { id: problem.id, difficulty: problem.difficulty, concepts: problem.concepts, sort: problem.sort },
-      pool,
+      // On the Exam 4 Test the walk-through is the easier path after a Lost, so no random easier problem.
+      pool: context && rating === "lost" ? [] : pool,
       today,
       attempted: attemptedBefore,
       pending: new Set([...pending.map((r) => r.problemId), ...planned]),
@@ -294,6 +305,10 @@ export async function rateAttempt(
     const message = ratingMessage(rating, easierItem ? result : { ...result, nextProblemId: null }, { solutionViewed: attempt.solutionViewed });
     const base = { rating, message, dueDate: own?.dueDate ?? null, alreadyRated: false };
 
+    if (!item && context) {
+      const next = nextInTest(context, rating);
+      return { ...base, nextHref: next.href, nextLabel: next.label };
+    }
     if (!item) return { ...base, ...(await nextAfter(tx, { studentId, problem, attempt, today, easierItem, prep })) };
 
     // ---- inside a study session

@@ -21,7 +21,9 @@ export type RatingValue = "got_it" | "shaky" | "lost" | "skipped";
 export type Origin = "plan" | "review" | "browse" | "challenge" | "lookback" | "extra";
 
 export type EngineSkill = { id: string; label: string; prerequisites?: string[] };
-export type EngineUnit = { id: string; title: string; sort: number; kind: "core" | "supplementary"; skills: EngineSkill[] };
+/** "test" (the Exam 4 Test's own sections) never reaches the engine: src/server/model.ts leaves it out. */
+export type UnitKind = "core" | "supplementary" | "test";
+export type EngineUnit = { id: string; title: string; sort: number; kind: UnitKind; skills: EngineSkill[] };
 export type EngineProblem = {
   id: string;
   unitId: string;
@@ -91,7 +93,7 @@ export type SkillStatus = {
 export type UnitStatus = {
   id: string;
   title: string;
-  kind: "core" | "supplementary";
+  kind: UnitKind;
   sort: number;
   opened: boolean;
   /** At least one rated problem: only introduced units can come back in look-backs. */

@@ -1,10 +1,13 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BookOpenCheck, Check, ChevronDown, Eye, Info, Lightbulb, Pause, Play, WavesHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, Check, ChevronDown, Eye, Info, Lightbulb, Pause, Play, Route, WavesHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { AnswerKey } from "@content/exam-4-test";
 import { assistAction, openAttemptAction, pauseSessionAction, rateAction } from "@/app/actions/practice";
+import { AnswerCheck } from "@/components/exam4/AnswerCheck";
+import { TrueFalse } from "@/components/exam4/TrueFalse";
 import type { AttemptState, RateOutcome } from "@/server/practice";
 import { NotesBox } from "./NotesBox";
 import { useQuietTimer } from "./useQuietTimer";
@@ -39,6 +42,14 @@ export type WorkspaceProps = {
   pager: { prevHref: string; nextHref: string; prevLabel?: string; nextLabel?: string; label: string } | null;
   asideTop: React.ReactNode;
   asideBottom: React.ReactNode;
+  /** Exam 4 Test: where this problem was opened from (passed back with the rating). */
+  context?: string | null;
+  /** Exam 4 Test: a true/false statement (pick T or F instead of rating). */
+  tf?: { truth: boolean } | null;
+  /** Exam 4 Test: the key for "Check your final answer". */
+  answerKey?: Exclude<AnswerKey, { type: "tf" }> | null;
+  /** Exam 4 Test: the walk-through's first step and its length. */
+  walk?: { href: string; steps: number } | null;
 };
 
 function Html({ html, className = "rich" }: { html: string; className?: string }) {
@@ -68,6 +79,8 @@ export function Workspace(props: WorkspaceProps) {
 
   const [pending, setPending] = useState<Rating | null>(null);
   const [outcome, setOutcome] = useState<RateOutcome | null>(null);
+  // A true/false pick is made: its own button moves on (and saves), so Previous/Next step aside.
+  const [tfPicked, setTfPicked] = useState(false);
   const [rateError, setRateError] = useState<string | null>(null);
   const router = useRouter();
   // Shown only if the rating was saved but the next page is slow to open.
@@ -188,7 +201,7 @@ export function Workspace(props: WorkspaceProps) {
         setRateError("This problem couldn't be started. Reload the page and try again.");
         return;
       }
-      const res = await rateAction(a.id, value, seconds);
+      const res = await rateAction(a.id, value, seconds, props.context ?? null);
       if ("error" in res) setRateError(res.error);
       else {
         saved = true;
@@ -237,8 +250,9 @@ export function Workspace(props: WorkspaceProps) {
         {props.figure}
         <p className="tip">
           <Info size={16} aria-hidden="true" />
-          Solve on paper first, then use the options below to check your work.
+          {props.tf ? "Decide before you look anything up, as you would on the exam." : "Solve on paper first, then use the options below to check your work."}
         </p>
+        {props.answerKey && !props.tf ? <AnswerCheck answerKey={props.answerKey} problemId={problemId} /> : null}
 
         {startError ? (
           <div className="alert alert-error" role="alert" style={{ marginTop: 16 }}>
@@ -272,47 +286,78 @@ export function Workspace(props: WorkspaceProps) {
             </div>
           </div>
 
-          <button type="button" className="assist-btn" aria-expanded={answerOpen} aria-controls="answer-panel" onClick={toggleAnswer}>
-            <Eye size={18} aria-hidden="true" />
-            Reveal Answer
-            <ChevronDown className="chev" size={18} aria-hidden="true" />
-          </button>
-          <div id="answer-panel" role="region" aria-label="Answer" className="assist-panel" hidden={!answerOpen}>
-            <Html html={props.answerHtml} />
-          </div>
+          {/* A true/false statement shows its answer and reasons once the student picks T or F. */}
+          {props.tf ? null : (
+            <>
+              <button type="button" className="assist-btn" aria-expanded={answerOpen} aria-controls="answer-panel" onClick={toggleAnswer}>
+                <Eye size={18} aria-hidden="true" />
+                Reveal Answer
+                <ChevronDown className="chev" size={18} aria-hidden="true" />
+              </button>
+              <div id="answer-panel" role="region" aria-label="Answer" className="assist-panel" hidden={!answerOpen}>
+                <Html html={props.answerHtml} />
+              </div>
 
-          <button ref={solutionBtn} type="button" className="assist-btn" aria-haspopup="dialog" onClick={openSolution}>
-            <BookOpenCheck size={18} aria-hidden="true" />
-            Worked Solution (step by step)
-            <ArrowRight className="chev" size={18} aria-hidden="true" />
-          </button>
+              <button ref={solutionBtn} type="button" className="assist-btn" aria-haspopup="dialog" onClick={openSolution}>
+                <BookOpenCheck size={18} aria-hidden="true" />
+                Worked Solution (step by step)
+                <ArrowRight className="chev" size={18} aria-hidden="true" />
+              </button>
+            </>
+          )}
+
+          {props.walk ? (
+            <Link className="assist-btn assist-walk" href={props.walk.href} transitionTypes={["nav-forward"]}>
+              <Route size={18} aria-hidden="true" />
+              <span>
+                Walk me through it
+                <small className="assist-sub">
+                  {props.walk.steps} easier problem{props.walk.steps === 1 ? "" : "s"} first, then back here
+                </small>
+              </span>
+              <ArrowRight className="chev" size={18} aria-hidden="true" />
+            </Link>
+          ) : null}
         </div>
         <p className="sr-only" aria-live="polite">
           {announce}
         </p>
 
         <div className="rating">
-        <fieldset disabled={!!outcome}>
-          <legend>How well did you understand this problem?</legend>
-          <div className="rating-grid">
-            {RATINGS.map((r) => (
-              <button
-                key={r.value}
-                type="button"
-                className={`rate-btn rate-${r.value}`}
-                aria-pressed={rated ? rated === r.value : undefined}
-                disabled={!!pending || !!outcome}
-                onClick={() => rate(r.value)}
-              >
-                <r.Icon size={20} aria-hidden="true" />
-                <span>
-                  {pending === r.value ? "Saving…" : r.label}
-                  <small>{r.sub}</small>
-                </span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
+          {props.tf ? (
+            <TrueFalse
+              truth={props.tf.truth}
+              answerHtml={props.answerHtml}
+              steps={steps}
+              walkSteps={props.walk?.steps ?? 0}
+              pending={!!pending}
+              done={!!outcome}
+              onRate={(r) => rate(r)}
+              onPick={() => setTfPicked(true)}
+            />
+          ) : (
+            <fieldset disabled={!!outcome}>
+              <legend>How well did you understand this problem?</legend>
+              <div className="rating-grid">
+                {RATINGS.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    className={`rate-btn rate-${r.value}`}
+                    aria-pressed={rated ? rated === r.value : undefined}
+                    disabled={!!pending || !!outcome}
+                    onClick={() => rate(r.value)}
+                  >
+                    <r.Icon size={20} aria-hidden="true" />
+                    <span>
+                      {pending === r.value ? "Saving…" : r.label}
+                      <small>{r.sub}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
         </div>
         {rateError ? (
           <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>
@@ -332,7 +377,7 @@ export function Workspace(props: WorkspaceProps) {
             </Link>
           </p>
         ) : null}
-        {props.pager && !pending && !outcome ? (
+        {props.pager && !pending && !outcome && !tfPicked ? (
           <nav className="ws-pager" aria-label="Problems in this list">
             <Link className="btn btn-secondary" href={props.pager.prevHref} aria-label={props.pager.prevLabel} transitionTypes={["nav-back"]}>
               <ArrowLeft size={18} aria-hidden="true" />

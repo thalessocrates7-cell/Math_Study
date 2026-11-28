@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   ChartColumn,
+  ClipboardCheck,
   GraduationCap,
   House,
   LayoutDashboard,
@@ -26,6 +27,7 @@ const ICONS = {
   progress: ChartColumn,
   settings: Settings,
   final: GraduationCap,
+  test: ClipboardCheck,
   back: ArrowLeft,
   overview: LayoutDashboard,
   students: Users,

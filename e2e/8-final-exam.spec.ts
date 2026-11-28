@@ -18,8 +18,9 @@ test("Final Exam sits directly under Settings, opens its own pages, and Integrat
   await signIn(page, "Fern", "Finaltest");
   const side = page.locator(".sidebar");
 
-  // The sidebar keeps every item and adds Final Exam right after Settings; Sign out stays at the bottom.
-  await expect(side.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Dashboard", "Study Plan", "Review Queue", "My Progress"]);
+  // The sidebar keeps every item (with the Exam 4 Test while it is switched on) and adds Final Exam
+  // right after Settings; Sign out stays at the bottom.
+  await expect(side.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Dashboard", "Study Plan", "Review Queue", "My Progress", "Exam 4 Test"]);
   await expect(side.getByRole("switch", { name: "Dark Mode" })).toBeVisible();
   await expect(side.getByRole("navigation", { name: "Account" }).getByRole("link")).toHaveText(["Settings", "Final Exam"]);
   await expect(side.getByRole("button", { name: "Sign out" })).toBeVisible();

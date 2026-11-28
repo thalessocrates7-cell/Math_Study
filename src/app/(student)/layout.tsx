@@ -7,8 +7,9 @@ import { getDb } from "@/db/client";
 import { requireStudent } from "@/lib/auth";
 import { todayISO } from "@/lib/dates";
 import { initials } from "@/lib/names";
-import { RETURN_FALLBACK, routesFor } from "@/lib/prep";
+import { RETURN_FALLBACK, routesFor, TEST_BASE } from "@/lib/prep";
 import { readTheme } from "@/lib/session";
+import { getTestSettings } from "@/server/exam4-test";
 import { dueReviewCount } from "@/server/progress";
 
 const regular = routesFor("exam4");
@@ -18,7 +19,12 @@ export default async function StudentLayout({ children }: { children: React.Reac
   const student = await requireStudent();
   const db = await getDb();
   const today = todayISO();
-  const [due, dueFinal, theme] = await Promise.all([dueReviewCount(db, student.id, today, "exam4"), dueReviewCount(db, student.id, today, "final"), readTheme()]);
+  const [due, dueFinal, theme, test] = await Promise.all([
+    dueReviewCount(db, student.id, today, "exam4"),
+    dueReviewCount(db, student.id, today, "final"),
+    readTheme(),
+    getTestSettings(db),
+  ]);
   // The regular site (Integration Review) and the Final Exam use the same pages, each with its own data.
   const items: NavItem[] = [
     { href: regular.dashboard, label: "Dashboard", short: "Home", icon: "home", also: [regular.session] },
@@ -26,6 +32,8 @@ export default async function StudentLayout({ children }: { children: React.Reac
     { href: regular.review, label: "Review Queue", short: "Review", icon: "review", count: due },
     { href: regular.progress, label: "My Progress", short: "Progress", icon: "progress" },
   ];
+  // The Exam 4 Test, in the sidebar only (the phone tab bar keeps five items; the Dashboard links to it).
+  const sideItems: NavItem[] = test.enabled ? [...items, { href: TEST_BASE, label: "Exam 4 Test", short: "Test", icon: "test" }] : items;
   const finalItems: NavItem[] = [
     { href: final.dashboard, label: "Dashboard", short: "Home", icon: "home", exact: true, also: [final.session] },
     { href: final.plan, label: "Study Plan", short: "Plan", icon: "plan" },
@@ -46,7 +54,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
       </a>
       <aside className="sidebar">
         <ShellBrand regular={<Brand href={regular.dashboard} sub="Calculus" />} final={<Brand href={final.dashboard} sub="Final Exam" />} />
-        <SidebarNav items={items} finalItems={finalItems} label="Main" />
+        <SidebarNav items={sideItems} finalItems={finalItems} label="Main" />
         <div className="sidebar-bottom">
           <ThemeSwitch initial={theme} />
           <SidebarNav items={[settings, toFinal]} finalItems={[finalSettings, toRegular]} label="Account" />

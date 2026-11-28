@@ -1,9 +1,37 @@
 # Adaptive study system: progress and what's left
 
-Last updated: **2026-11-11 (Wed)**. Exam 4 is **Wed 2026-12-02**; the Final Exam is **Mon 2026-12-14, 2:00 PM**.
+Last updated: **2026-11-28 (Sat)**. Exam 4 is **Wed 2026-12-02**; the Final Exam is **Mon 2026-12-14, 2:00 PM**.
 
 - **Approved plan:** `C:\Users\thale\.claude\plans\c-users-thale-donloads-mth-263-calculus-federated-moth.md`.
 - **Older handoff:** `PROJECT_CONTEXT.md`, which describes the site as it was before this work.
+
+## Exam 4 Test (2026-11-28): built on branch `exam-4-test`, waiting for your review (not live)
+
+- **The spec and hand-off** is `docs/exam4-test/SPEC.md`: what was built, the file map, how to add problems, the predictor's constants, and ideas for later. The plan is `~/.claude/plans/yes-that-one-i-compiled-russell-of-8e09d107-8915-4653-a339-f592f87b1c8f.md`.
+- **What it is:** a section of Integration Review at `/exam-4-test`.
+  - 97 items in 8 topics: the instructor's 23 review-sheet problems, 42 harder exam-style problems (including area between curves, 6.1) and 32 true/false statements.
+  - Each item has a walk-through made of easier site problems, plus "Check your final answer".
+  - A timed mock exam: the full one follows the admin's format (default 120 min, 10 problems, 8 true/false); the quick one is 30 min.
+  - A score predictor, labeled for fun.
+  - An admin on/off switch in `/admin/settings`.
+- **Git:**
+  - `exam-4-test` was branched from `stygian` (`43292cb`), which is `main` plus a notes commit.
+  - Everything is **uncommitted**.
+  - `vercel.json` disables preview builds for `exam-4-test`.
+- **Database:** migration 0004 is additive: the `test` section kind, the `mock_runs` table, and the `test_settings` and `test_profile` columns. It was upgrade-tested against a database built with `main`'s code: old rows and the regular pages' numbers were unchanged.
+- **Checks passing:**
+  - typecheck
+  - 176 unit tests
+  - `content:check` (449 SymPy checks)
+  - the build
+  - the contrast check
+  - all e2e specs, including the new `e2e/10-exam4-test.spec.ts` (axe in both looks, 390 px)
+  - `e2e/8-final-exam.spec.ts`, now expecting the new "Exam 4 Test" sidebar item
+- **Before pushing `main`:**
+  - your OK
+  - a CSV export from `/admin` and a Neon branch
+  
+  The push runs 0004 on the live database.
 
 ## LIVE since 2026-11-11, 07:03 ET: the Final Exam environment and the Stygian first look
 

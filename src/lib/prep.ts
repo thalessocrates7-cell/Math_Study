@@ -15,6 +15,9 @@ export const PREPS: readonly Prep[] = ["exam4", "final"];
 /** Where the Final Exam pages live. */
 export const FINAL_BASE = "/final-exam";
 
+/** Where the Exam 4 Test lives (part of Integration Review, the exam4 preparation). */
+export const TEST_BASE = "/exam-4-test";
+
 /** Reads a preparation from a form or address value; anything unknown is the regular site. */
 export function parsePrep(v: unknown): Prep {
   return v === "final" ? "final" : "exam4";
@@ -84,7 +87,7 @@ export const RETURN_COOKIE = "mth_return";
 /** Where "Integration Review" goes when no earlier place is remembered (or it isn't valid). */
 export const RETURN_FALLBACK = "/dashboard";
 
-const REGULAR_PAGE = /^\/(dashboard|plan|review|progress|session|settings|schedule|practice)(?=$|[/?#])/;
+const REGULAR_PAGE = /^\/(dashboard|plan|review|progress|session|settings|schedule|practice|exam-4-test)(?=$|[/?#])/;
 
 /**
  * A remembered return address, if it is a safe page of the regular site: a same-site path (never

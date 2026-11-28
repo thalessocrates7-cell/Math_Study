@@ -3872,3 +3872,810 @@ details.table-view summary {
     display: none;
   }
 }
+
+/* ============================================================ Exam 4 Test */
+/* Practice: "Check your final answer" under the statement. */
+.answer-check {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.answer-check-title {
+  margin-bottom: 2px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.answer-check-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.answer-check-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.answer-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.answer-preview {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 28px;
+  margin-top: var(--space-2);
+  overflow-x: auto;
+}
+
+.answer-preview-math {
+  font-size: var(--text-md);
+}
+
+.answer-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.answer-verdict svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.answer-verdict:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.verdict-right {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.verdict-wrong {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.verdict-unread {
+  background: var(--info-soft);
+  color: var(--info-text);
+}
+
+/* The walk-through, as the last of the assist buttons (a link that looks like its neighbours). */
+.assist-walk {
+  text-decoration: none;
+}
+
+.assist-walk > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.assist-sub {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 550;
+}
+
+/* True or false: two big choices, then the reason. */
+.tf-legend {
+  margin-bottom: var(--space-3);
+  font-weight: 650;
+}
+
+.tf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tf-btn {
+  min-height: 56px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 700;
+  cursor: pointer;
+  transition-property: background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease);
+}
+
+.tf-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.tf-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.tf-btn:disabled {
+  cursor: default;
+}
+
+.tf-chosen,
+.tf-btn[aria-pressed="true"] {
+  border-color: var(--chart-accent);
+  box-shadow: inset 0 0 0 1px var(--chart-accent);
+}
+
+.tf-picked-right {
+  border-color: var(--success-icon);
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.tf-picked-wrong {
+  border-color: var(--danger-icon);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.tf fieldset:disabled .tf-btn:not([aria-pressed="true"]) {
+  opacity: 0.55;
+}
+
+.tf-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  animation: rise var(--dur-normal) var(--ease-enter);
+}
+
+.tf-why {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.tf-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-left: 1.25em;
+}
+
+.tf-step-title {
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+/* The walk-through card beside a test problem, and the banner above a walk-through step. */
+.walk-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.walk-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.walk-steps a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 4px var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.walk-steps a:hover {
+  background: var(--surface-hover);
+}
+
+.walk-steps a[aria-current="step"] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-weight: 650;
+}
+
+.walk-n {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.walk-current .walk-n {
+  box-shadow: inset 0 0 0 2px var(--chart-accent);
+  color: var(--text);
+}
+
+.walk-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-raised);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+/* The test page: next best problem and the predictor side by side on wide screens. */
+.hub-top {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1000px) {
+  .hub-top {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.hub-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.hub-next-topic {
+  margin-top: calc(-1 * var(--space-2));
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
+.hub-next-preview {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  overflow-x: auto;
+}
+
+.predict-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.predict-card .card-head {
+  margin-bottom: 0;
+}
+
+.predict-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.predict-num {
+  color: var(--accent-numeral);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 750;
+  line-height: 1;
+}
+
+/* The score strip: the exam's 0-100 scale in grade bands, the likely range, the middle estimate. */
+.score-strip {
+  position: relative;
+  padding: 6px 0 22px;
+}
+
+.score-strip-compact {
+  padding-bottom: 6px;
+}
+
+.score-track {
+  position: relative;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--track-edge);
+}
+
+.score-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.score-band + .score-band {
+  border-left: 1px solid var(--surface);
+}
+
+.score-range {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--chart-accent);
+}
+
+.score-mark {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.score-scale {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 16px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+}
+
+.score-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.gains-title {
+  margin-bottom: var(--space-1);
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.gains-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gains-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.predict-details {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.predict-details summary,
+.result-steps summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.predict-details[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+.how-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.profile-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-2);
+}
+
+/* Topics and their problems. */
+.topic-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.test-topic,
+.result-card {
+  scroll-margin-top: 80px;
+}
+
+.test-topic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Fold-away lists (a topic's problems, the predictor's extras, a worked solution): a chevron that turns. */
+.topic-problems > summary,
+.predict-details > summary,
+.result-steps > summary {
+  list-style: none;
+}
+
+.topic-problems > summary::-webkit-details-marker,
+.predict-details > summary::-webkit-details-marker,
+.result-steps > summary::-webkit-details-marker {
+  display: none;
+}
+
+.topic-problems > summary::after,
+.predict-details > summary::after,
+.result-steps > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 160ms var(--ease);
+}
+
+.topic-problems[open] > summary::after,
+.predict-details[open] > summary::after,
+.result-steps[open] > summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.topic-problems > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.topic-problems > summary:hover {
+  text-decoration: underline;
+}
+
+.topic-problems .when-open,
+.topic-problems[open] .when-closed {
+  display: none;
+}
+
+.topic-problems[open] .when-open {
+  display: inline;
+}
+
+.topic-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.topic-title {
+  font-size: var(--text-md);
+}
+
+.topic-status {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.tstatus-untested {
+  background: var(--sunken);
+  color: var(--text-2);
+}
+
+.tstatus-weak {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.tstatus-shaky {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.tstatus-solid {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.test-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.test-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* The Dashboard's Exam 4 Test card. */
+.test-card {
+  display: grid;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-4);
+}
+
+@media (min-width: 900px) {
+  .test-card {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+    gap: var(--space-5);
+  }
+}
+
+.test-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.test-card-score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Mock exams: the choice, the running exam, the results. */
+.mock-choices {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 720px) {
+  .mock-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mock-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mock-choice form {
+  margin-top: auto;
+}
+
+.mock-format {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.mock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.mock-bar {
+  position: sticky;
+  top: 64px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-raised);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (min-width: 900px) {
+  .mock-bar {
+    top: var(--space-3);
+  }
+}
+
+.mock-title {
+  margin-right: auto;
+  font-weight: 700;
+}
+
+.mock-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-lg);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.mock-clock-low {
+  color: var(--danger-text);
+}
+
+.mock-save {
+  min-width: 10ch;
+}
+
+.mock-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mock-nav ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mock-nav-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+}
+
+.mock-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mock-dot {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.mock-dot-done {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
+
+.mock-dot[aria-current="step"] {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--chart-accent);
+  color: var(--text);
+}
+
+.mock-question .statement {
+  margin-bottom: var(--space-4);
+}
+
+.mock-question .card-title:focus {
+  outline: none;
+}
+
+.mock-question .card-title:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.confirm-sheet {
+  width: min(480px, calc(100vw - 24px));
+}
+
+.results-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.result-title {
+  font-size: var(--text-md);
+}
+
+.result-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.result-kv dt {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.result-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow-x: auto;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.self-mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (forced-colors: active) {
+  .score-range {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .score-mark {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

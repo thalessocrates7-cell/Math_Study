@@ -10,18 +10,44 @@ import final2 from "./problems/final-2";
 import final3 from "./problems/final-3";
 import final4 from "./problems/final-4";
 import final5 from "./problems/final-5";
+import t1 from "./problems/test-t1";
+import t2 from "./problems/test-t2";
+import t3 from "./problems/test-t3";
+import t4 from "./problems/test-t4";
+import t5 from "./problems/test-t5";
+import t6 from "./problems/test-t6";
+import t7 from "./problems/test-t7";
+import t8 from "./problems/test-t8";
 import { SECTIONS } from "./sections";
 import type { ProblemSeed } from "./types";
 
 export { CORE_SECTIONS, SECTIONS } from "./sections";
 export { FINAL_EXAM, FINAL_POOL, FINAL_SECTIONS } from "./final-exam";
+export {
+  FREE_RESPONSE_TOPICS,
+  QUICK_MOCK,
+  TEST_DEFAULTS,
+  TEST_ITEMS,
+  TEST_SECTIONS,
+  TEST_TOPICS,
+  freeResponseWeights,
+  testItem,
+  topicOfRegular,
+  type AnswerKey,
+  type TestItem,
+  type TestItemKind,
+  type TestTopic,
+  type TestTopicId,
+} from "./exam-4-test";
 export * from "./types";
 
 /** Integration Review problems (4.10, 5.1–5.7). */
 export const SECTION_PROBLEMS: ProblemSeed[] = [...p410, ...p51, ...p52, ...p53, ...p54, ...p55, ...p56, ...p57];
+/** The Exam 4 Test's own problems (sections T1–T8); the rest of the test points at SECTION_PROBLEMS. */
+export const TEST_PROBLEMS: ProblemSeed[] = [...t1, ...t2, ...t3, ...t4, ...t5, ...t6, ...t7, ...t8];
 /** The Final Exam's questions: chapter review exercises from Chapters 2, 3, 4 and 5. */
 export const FINAL_PROBLEMS: ProblemSeed[] = [...final2, ...final3, ...final4, ...final5];
-export const ALL_PROBLEMS: ProblemSeed[] = [...SECTION_PROBLEMS, ...FINAL_PROBLEMS];
+export const ALL_PROBLEMS: ProblemSeed[] = [...SECTION_PROBLEMS, ...TEST_PROBLEMS, ...FINAL_PROBLEMS];
 
 /** Default plan: 15 problems per section (5 Foundation, 7 Core, 3 Challenge). */
 export const DEFAULT_PLAN = { foundation: 5, core: 7, challenge: 3 } as const;

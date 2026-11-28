@@ -4,6 +4,7 @@
   "git": {
     "deploymentEnabled": {
       "adaptive": false,
+      "exam-4-test": false,
       "final-exam": false,
       "stygian": false
     }

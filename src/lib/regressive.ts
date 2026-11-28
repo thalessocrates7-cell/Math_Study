@@ -113,6 +113,8 @@ export function lookbackSchedule(input: LookbackInput): LookbackSchedule {
   for (const u of units) {
     const st = state.unitById.get(u.id);
     if (!st || !st.introduced || u.id === current?.id) continue;
+    // The Exam 4 Test's sections are never look-backs (the model leaves them out anyway).
+    if (u.kind === "test") continue;
     if (u.kind === "supplementary" && !input.includeSupplementary) continue;
     // Only earlier units (a unit the student merely peeked at ahead isn't "previously covered").
     if (u.kind === "core" && current && core.findIndex((c) => c.id === u.id) > currentIndex) continue;
