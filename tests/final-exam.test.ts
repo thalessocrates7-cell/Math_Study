@@ -36,9 +36,10 @@ beforeAll(async () => {
 
 describe("the Final Exam environment", () => {
   it("seeds the four chapters and their 102 questions as their own preparation, with the class date and time", async () => {
-    const rows = await db.select({ id: sections.id, prep: sections.preparation }).from(sections);
+    const rows = await db.select({ id: sections.id, prep: sections.preparation, kind: sections.kind }).from(sections);
     // A plain select has no defined row order, so sort here (the app orders by `sort`; see the next test).
-    expect(rows.filter((r) => r.prep === "final").map((r) => r.id).sort()).toEqual(["2", "3", "4", "5"]);
+    // The Final Exam Test's own sections (F1–F10, kind "test") are the Final Exam's too, but no chapters.
+    expect(rows.filter((r) => r.prep === "final" && r.kind !== "test").map((r) => r.id).sort()).toEqual(["2", "3", "4", "5"]);
     const seeded = await db.select({ id: problems.id, image: problems.image }).from(problems);
     const finalRows = seeded.filter((p) => isFinal(p.id));
     expect(finalRows.map((p) => p.id).sort()).toEqual(FINAL_PROBLEMS.map((p) => p.id).sort());

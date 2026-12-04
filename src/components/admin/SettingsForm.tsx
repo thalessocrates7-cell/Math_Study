@@ -5,11 +5,16 @@ import { useActionState } from "react";
 import { saveFinalSettingsAction, saveSettingsAction, saveTestSettingsAction, type SettingsState } from "@/app/actions/admin";
 import type { TestSettings } from "@/lib/test-settings";
 
-/** The Exam 4 Test: whether students see it, and the real exam's format (full mock and predictor). */
-export function TestSettingsForm({ value }: { value: TestSettings }) {
+/**
+ * A practice test (the Exam 4 Test, or the Final Exam Test): whether students see it, and the real
+ * exam's format (full mock and predictor). Field names carry a prefix per test ("test", "finalTest").
+ */
+export function TestSettingsForm({ prep, name, value }: { prep: "exam4" | "final"; name: string; value: TestSettings }) {
   const [state, action, pending] = useActionState<SettingsState, FormData>(saveTestSettingsAction, {});
+  const f = prep === "final" ? "finalTest" : "test";
   return (
     <form action={action} className="stack">
+      <input type="hidden" name="prep" value={prep} />
       {state.error ? (
         <div className="alert alert-error" role="alert">
           <CircleExclamationPoint size={18} aria-hidden="true" />
@@ -17,33 +22,33 @@ export function TestSettingsForm({ value }: { value: TestSettings }) {
         </div>
       ) : null}
       <label className="checkbox">
-        <input type="checkbox" name="testEnabled" defaultChecked={value.enabled} />
-        <span>Students see the Exam 4 Test (sidebar item, Dashboard card and its pages)</span>
+        <input type="checkbox" name={`${f}Enabled`} defaultChecked={value.enabled} />
+        <span>Students see the {name} (sidebar item, Dashboard card and its pages)</span>
       </label>
       <div className="grid grid-4">
         <div className="field">
-          <label className="label" htmlFor="testMinutes">
+          <label className="label" htmlFor={`${f}Minutes`}>
             Exam length (min)
           </label>
-          <input id="testMinutes" name="testMinutes" type="number" min={10} max={300} className="input" defaultValue={value.minutes} required />
+          <input id={`${f}Minutes`} name={`${f}Minutes`} type="number" min={10} max={300} className="input" defaultValue={value.minutes} required />
         </div>
         <div className="field">
-          <label className="label" htmlFor="testProblems">
+          <label className="label" htmlFor={`${f}Problems`}>
             Problems
           </label>
-          <input id="testProblems" name="testProblems" type="number" min={1} max={30} className="input" defaultValue={value.problems} required />
+          <input id={`${f}Problems`} name={`${f}Problems`} type="number" min={1} max={30} className="input" defaultValue={value.problems} required />
         </div>
         <div className="field">
-          <label className="label" htmlFor="testTf">
+          <label className="label" htmlFor={`${f}Tf`}>
             True/false
           </label>
-          <input id="testTf" name="testTf" type="number" min={0} max={30} className="input" defaultValue={value.tf} required />
+          <input id={`${f}Tf`} name={`${f}Tf`} type="number" min={0} max={30} className="input" defaultValue={value.tf} required />
         </div>
         <div className="field">
-          <label className="label" htmlFor="testTfShare">
+          <label className="label" htmlFor={`${f}TfShare`}>
             True/false share (%)
           </label>
-          <input id="testTfShare" name="testTfShare" type="number" min={0} max={60} className="input" defaultValue={value.tfShare} required />
+          <input id={`${f}TfShare`} name={`${f}TfShare`} type="number" min={0} max={60} className="input" defaultValue={value.tfShare} required />
         </div>
       </div>
       <div className="cluster">

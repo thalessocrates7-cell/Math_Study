@@ -1,6 +1,7 @@
 import { ArrowRight, ClipboardCheck, Timer } from "lucide-react";
 import Link from "next/link";
-import { TEST_TOPICS, type TestTopicId } from "@content/exam-4-test";
+import type { TestDef } from "@content/practice-test";
+import { testFor } from "@content/tests";
 import { StatusLabel } from "@/components/Badges";
 import { PageTransition } from "@/components/PageTransition";
 import { ProgressBar } from "@/components/Progress";
@@ -8,14 +9,14 @@ import { getDb } from "@/db/client";
 import type { MockRun } from "@/db/schema";
 import { requireStudent } from "@/lib/auth";
 import { formatFullDate, formatMonthDay, todayISO } from "@/lib/dates";
-import { itemLabel, MOCK_BASE, testHref, topicShort } from "@/lib/exam4-test";
+import { itemLabel, mockBase, testHref, topicShort } from "@/lib/practice-test";
 import { mockShape, scoreRun } from "@/lib/mock";
 import type { Prediction, TopicEstimate } from "@/lib/predictor";
 import { PREDICTOR } from "@/lib/predictor";
-import { countdownTo } from "@/lib/prep";
+import { countdownTo, type Prep, routesFor } from "@/lib/prep";
 import { renderPreview } from "@/lib/tex";
 import type { TestSettings } from "@/lib/test-settings";
-import { getTestSettings, listMocks, loadTestOverview, openMock, pickNextBest, predictionFor, type ItemRow } from "@/server/exam4-test";
+import { getTestSettings, listMocks, loadTestOverview, openMock, pickNextBest, predictionFor, profileFor, type ItemRow } from "@/server/practice-test";
 import { getExam } from "@/server/settings";
 import { ProfileForm } from "./ProfileForm";
 import { ScoreStrip } from "./ScoreStrip";
@@ -44,20 +45,20 @@ function minutesLeft(run: MockRun, now: Date): number {
 }
 
 /** The topic worth the most points to improve first, then the rest from weakest to strongest. */
-function topicOrder(p: Prediction): TestTopicId[] {
-  const out: TestTopicId[] = p.gains.map((g) => g.topic);
+function topicOrder(p: Prediction): string[] {
+  const out: string[] = p.gains.map((g) => g.topic);
   const rest = [...p.byTopic].sort((a, b) => a.mastery - b.mastery).map((t) => t.topic);
   for (const t of rest) if (!out.includes(t)) out.push(t);
   return out;
 }
 
-function whyNext(row: ItemRow, p: Prediction): string {
+function whyNext(def: TestDef, row: ItemRow, p: Prediction): string {
   const gain = p.gains.find((g) => g.topic === row.item.topic);
   const where = p.evidenceCount === 0
-    ? "Start with your instructor's own review sheet."
+    ? def.text.start
     : gain && gain.points >= 1
-      ? `${topicShort(row.item.topic)} is where the most points are right now (about ${Math.round(gain.points)} if you master it).`
-      : `Next up in ${topicShort(row.item.topic)}.`;
+      ? `${topicShort(def, row.item.topic)} is where the most points are right now (about ${Math.round(gain.points)} if you master it).`
+      : `Next up in ${topicShort(def, row.item.topic)}.`;
   const status =
     row.status === "new" ? "You haven't tried this one yet." : row.status === "lost" ? "Last time you rated it Lost." : row.status === "shaky" ? "Last time it was Shaky." : "";
   return `${where} ${status}`.trim();
@@ -69,7 +70,7 @@ function basisText(p: Prediction): string {
   return `From ${p.evidenceCount} answer${p.evidenceCount === 1 ? "" : "s"} so far and ${from}. More practice, and a timed mock, narrow the range.`;
 }
 
-function HowItWorks({ p, s }: { p: Prediction; s: TestSettings }) {
+function HowItWorks({ def, p, s }: { def: TestDef; p: Prediction; s: TestSettings }) {
   const pace = p.pace.secondsPerProblem;
   return (
     <ul className="how-list small text-2">
@@ -78,10 +79,7 @@ function HowItWorks({ p, s }: { p: Prediction; s: TestSettings }) {
         updates topic by topic with every rating and mock answer. Mock answers count more, recent work counts more than old work, and help
         you used (hints, the answer, the worked solution) counts against a Got it.
       </li>
-      <li>
-        Exam 4 is harder than the review sheet, so a Got it on a review-sheet or Study Plan problem counts for a little less than one on an
-        exam-style problem or in a mock exam.
-      </li>
+      <li>{def.text.harder}</li>
       <li>
         A wrong answer with good work still earns about a third of the points (partial credit), and a true/false guess is right half the
         time.
@@ -103,18 +101,21 @@ function HowItWorks({ p, s }: { p: Prediction; s: TestSettings }) {
   );
 }
 
-export async function TestHubView() {
+/** A practice test's page (the Exam 4 Test, or the Final Exam Test): next problem, predictor, topics and mock exams. */
+export async function TestHubView({ prep }: { prep: Prep }) {
+  const def = testFor(prep);
+  const MOCK_BASE = mockBase(def);
   const student = await requireStudent();
   const db = await getDb();
   const now = new Date();
   const today = todayISO(now);
   const [settings, overview, prediction, mocks, running, exam] = await Promise.all([
-    getTestSettings(db),
-    loadTestOverview(db, student.id),
-    predictionFor(db, student, now),
-    listMocks(db, student.id),
-    openMock(db, student.id, now),
-    getExam(db, "exam4"),
+    getTestSettings(db, prep),
+    loadTestOverview(db, def, student.id),
+    predictionFor(db, def, student, now),
+    listMocks(db, prep, student.id),
+    openMock(db, prep, student.id, now),
+    getExam(db, prep),
   ]);
 
   if (!settings.enabled) {
@@ -123,13 +124,13 @@ export async function TestHubView() {
         <div className="page page-narrow">
           <header className="page-header">
             <div>
-              <h1>Exam 4 Test</h1>
+              <h1>{def.name}</h1>
             </div>
           </header>
           <section className="card">
-            <p>The Exam 4 Test is turned off right now.</p>
+            <p>The {def.name} is turned off right now.</p>
             <p className="small text-2" style={{ marginTop: 8 }}>
-              <Link href="/dashboard">Back to the Dashboard</Link>
+              <Link href={routesFor(prep).dashboard}>Back to the Dashboard</Link>
             </p>
           </section>
         </div>
@@ -137,7 +138,7 @@ export async function TestHubView() {
     );
   }
 
-  const examDate = student.examDateOverride ?? exam.classDate;
+  const examDate = (prep === "final" ? student.finalExamDateOverride : student.examDateOverride) ?? exam.classDate;
   const c = countdownTo(today, examDate);
   const when =
     c.kind === "days" ? `${c.days} days from now` : c.kind === "tomorrow" ? "tomorrow" : c.kind === "today" ? "today" : "already past";
@@ -145,16 +146,16 @@ export async function TestHubView() {
   const estimate = new Map(prediction.byTopic.map((t) => [t.topic, t]));
   const done = overview.rows.filter((r) => r.status !== "new").length;
   const finished = mocks.filter((m) => m.submittedAt);
+  const profile = profileFor(def, student);
 
   return (
     <PageTransition>
       <div className="page">
         <header className="page-header">
           <div>
-            <h1>Exam 4 Test</h1>
+            <h1>{def.name}</h1>
             <p className="lede">
-              {exam.name} is {formatFullDate(examDate)}, {when}. Here are your instructor&apos;s review sheet, harder exam-style problems and a
-              true/false section, each with a walk-through for when you&apos;re stuck.
+              {exam.name} is {formatFullDate(examDate)}, {when}. {def.text.intro}
             </p>
           </div>
         </header>
@@ -178,12 +179,12 @@ export async function TestHubView() {
               <p className="small text-2">Next best problem</p>
               <h2 id="next-title" className="continue-title">
                 {itemLabel(next.item)}
-                <span className="sr-only">, {topicShort(next.item.topic)}</span>
+                <span className="sr-only">, {topicShort(def, next.item.topic)}</span>
               </h2>
-              <p className="small hub-next-topic">{topicShort(next.item.topic)}</p>
+              <p className="small hub-next-topic">{topicShort(def, next.item.topic)}</p>
               <div className="hub-next-preview rich" dangerouslySetInnerHTML={{ __html: preview(next.problem.statement) }} />
-              <p className="small text-2">{whyNext(next, prediction)}</p>
-              <Link className="btn btn-primary btn-block" href={testHref(next.item.id)}>
+              <p className="small text-2">{whyNext(def, next, prediction)}</p>
+              <Link className="btn btn-primary btn-block" href={testHref(def, next.item.id)}>
                 {next.status === "new" ? "Start this problem" : "Try it again"}
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
@@ -226,7 +227,7 @@ export async function TestHubView() {
                 <ul className="gains-list">
                   {prediction.gains.slice(0, 3).map((g) => (
                     <li key={g.topic}>
-                      <a href={`#topic-${g.topic}`}>{topicShort(g.topic)}</a>
+                      <a href={`#topic-${g.topic}`}>{topicShort(def, g.topic)}</a>
                       <span className="num text-2">up to +{Math.round(g.points)}</span>
                     </li>
                   ))}
@@ -236,14 +237,16 @@ export async function TestHubView() {
             <details className="predict-details">
               <summary>Tune the prediction</summary>
               <ProfileForm
-                past={[0, 1, 2].map((i) => student.testProfile?.pastScores?.[i] ?? null)}
-                sleep={student.testProfile?.sleepHours ?? null}
-                stress={student.testProfile?.stress ?? null}
+                prep={prep}
+                exam={def.examInSentence}
+                past={Array.from({ length: def.pastExams }, (_, i) => profile.pastScores?.[i] ?? null)}
+                sleep={profile.sleepHours ?? null}
+                stress={profile.stress ?? null}
               />
             </details>
             <details className="predict-details">
               <summary>How it works</summary>
-              <HowItWorks p={prediction} s={settings} />
+              <HowItWorks def={def} p={prediction} s={settings} />
             </details>
           </section>
         </div>
@@ -259,11 +262,11 @@ export async function TestHubView() {
           </div>
           <TopicHashOpener />
           <div className="topic-stack">
-            {TEST_TOPICS.map((t) => {
+            {def.topics.map((t) => {
               const rows = overview.rows.filter((r) => r.item.topic === t.id);
               const counts = overview.byTopic[t.id];
               const est = estimate.get(t.id);
-              const noun = t.id === "T8" ? "statements" : "problems";
+              const noun = t.id === def.tfTopic ? "statements" : "problems";
               return (
                 <section key={t.id} id={`topic-${t.id}`} className="card test-topic" aria-labelledby={`topic-title-${t.id}`}>
                   <div className="topic-head">
@@ -272,7 +275,7 @@ export async function TestHubView() {
                         {t.title}
                       </h3>
                       <p className="xsmall text-2">
-                        {t.sheet.length > 0 ? `Review sheet ${t.sheet.length === 1 ? "problem" : "problems"} ${t.sheet.join(", ")}. ` : ""}
+                        {t.note ? `${t.note} ` : ""}
                         {counts.done} of {counts.total} tried
                         {counts.weak > 0 ? `, ${counts.weak} to look at again` : ""}.
                       </p>
@@ -290,7 +293,7 @@ export async function TestHubView() {
                     <ul className="list test-list">
                       {rows.map((r) => (
                         <li key={r.item.id}>
-                          <Link className="row-link test-row" href={testHref(r.item.id)}>
+                          <Link className="row-link test-row" href={testHref(def, r.item.id)}>
                             <span className="row-main">
                               <span className="row-title small">{itemLabel(r.item)}</span>
                               <span className="row-sub test-preview" dangerouslySetInnerHTML={{ __html: preview(r.problem.statement) }} />
@@ -320,12 +323,12 @@ export async function TestHubView() {
           {finished.length === 0 ? (
             <p className="small text-2">
               None yet. A full mock matches the real exam: {settings.problems} problems and {settings.tf} true/false in {settings.minutes} minutes.
-              A quick one takes 30 minutes.
+              A quick one takes {def.quick.minutes} minutes.
             </p>
           ) : (
             <ul className="list">
               {finished.map((m) => {
-                const s = scoreRun(m.itemIds, m.results ?? {}, mockShape(m.kind, settings));
+                const s = scoreRun(m.itemIds, m.results ?? {}, mockShape(def, m.kind, settings));
                 return (
                   <li key={m.id}>
                     <Link className="row-link" href={`${MOCK_BASE}/${m.id}`}>

@@ -18,6 +18,9 @@ export const FINAL_BASE = "/final-exam";
 /** Where the Exam 4 Test lives (part of Integration Review, the exam4 preparation). */
 export const TEST_BASE = "/exam-4-test";
 
+/** Where the Final Exam Test lives (part of the Final Exam pages, the final preparation). */
+export const FINAL_TEST_BASE = `${FINAL_BASE}/test`;
+
 /** Reads a preparation from a form or address value; anything unknown is the regular site. */
 export function parsePrep(v: unknown): Prep {
   return v === "final" ? "final" : "exam4";

@@ -7,9 +7,9 @@ import { getDb } from "@/db/client";
 import { requireStudent } from "@/lib/auth";
 import { todayISO } from "@/lib/dates";
 import { initials } from "@/lib/names";
-import { RETURN_FALLBACK, routesFor, TEST_BASE } from "@/lib/prep";
+import { FINAL_TEST_BASE, RETURN_FALLBACK, routesFor, TEST_BASE } from "@/lib/prep";
 import { readTheme } from "@/lib/session";
-import { getTestSettings } from "@/server/exam4-test";
+import { getTestSettings } from "@/server/practice-test";
 import { dueReviewCount } from "@/server/progress";
 
 const regular = routesFor("exam4");
@@ -19,11 +19,12 @@ export default async function StudentLayout({ children }: { children: React.Reac
   const student = await requireStudent();
   const db = await getDb();
   const today = todayISO();
-  const [due, dueFinal, theme, test] = await Promise.all([
+  const [due, dueFinal, theme, test, finalTest] = await Promise.all([
     dueReviewCount(db, student.id, today, "exam4"),
     dueReviewCount(db, student.id, today, "final"),
     readTheme(),
-    getTestSettings(db),
+    getTestSettings(db, "exam4"),
+    getTestSettings(db, "final"),
   ]);
   // The regular site (Integration Review) and the Final Exam use the same pages, each with its own data.
   const items: NavItem[] = [
@@ -40,6 +41,10 @@ export default async function StudentLayout({ children }: { children: React.Reac
     { href: final.review, label: "Review Queue", short: "Review", icon: "review", count: dueFinal },
     { href: final.progress, label: "My Progress", short: "Progress", icon: "progress" },
   ];
+  // The Final Exam Test, the same way (sidebar only; the Final Exam's Dashboard links to it).
+  const finalSideItems: NavItem[] = finalTest.enabled
+    ? [...finalItems, { href: FINAL_TEST_BASE, label: "Final Exam Test", short: "Test", icon: "test" }]
+    : finalItems;
   const settings: NavItem = { href: regular.settings, label: "Settings", short: "Settings", icon: "settings", also: [regular.schedule] };
   const finalSettings: NavItem = { href: final.settings, label: "Settings", short: "Settings", icon: "settings", also: [final.schedule] };
   // Directly under Settings: into the Final Exam, and (inside it) back to Integration Review.
@@ -54,7 +59,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
       </a>
       <aside className="sidebar">
         <ShellBrand regular={<Brand href={regular.dashboard} sub="Calculus" />} final={<Brand href={final.dashboard} sub="Final Exam" />} />
-        <SidebarNav items={sideItems} finalItems={finalItems} label="Main" />
+        <SidebarNav items={sideItems} finalItems={finalSideItems} label="Main" />
         <div className="sidebar-bottom">
           <ThemeSwitch initial={theme} />
           <SidebarNav items={[settings, toFinal]} finalItems={[finalSettings, toRegular]} label="Account" />

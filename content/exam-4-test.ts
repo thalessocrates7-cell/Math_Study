@@ -1,4 +1,7 @@
+import { anti, fn, num, QUICK_MOCK as SHARED_QUICK_MOCK, sheetNote, tf, type TestDef, type TestItem, type TestTopic } from "./practice-test";
 import type { SectionSeed } from "./types";
+
+export type { AnswerKey, TestItem, TestItemKind } from "./practice-test";
 
 /**
  * The Exam 4 Test: a practice exam built from the instructor's "Review Problems for Exam #4" sheet
@@ -10,8 +13,9 @@ import type { SectionSeed } from "./types";
  * problems are already on the site word for word (for example Problem 1 is 4.10-501), so the test
  * points at those instead of copying them, and work on them counts in both places.
  *
- * Everything here is data: pages, the mock exam and the predictor read it at runtime, so changing
- * a walk-through or a key needs no database change.
+ * Everything here is data: pages, the mock exam and the predictor read it at runtime (through
+ * EXAM4_TEST, a TestDef from content/practice-test.ts), so changing a walk-through or a key needs no
+ * database change.
  */
 
 const BOOK = "https://openstax.org/books/calculus-volume-1/pages/";
@@ -29,28 +33,27 @@ export const TEST_DEFAULTS = {
 } as const;
 
 /** The quick mock exam: a short timed check. */
-export const QUICK_MOCK = { minutes: 30, problems: 3, tf: 3 } as const;
+export const QUICK_MOCK = SHARED_QUICK_MOCK;
 
 export type TestTopicId = "T1" | "T2" | "T3" | "T4" | "T5" | "T6" | "T7" | "T8";
 
-export type TestTopic = {
-  id: TestTopicId;
-  title: string;
-  /** Short name for chips and the predictor's list. */
-  short: string;
-  /** The review-sheet problem numbers on this topic. */
-  sheet: number[];
-};
+const topic = (id: TestTopicId, title: string, short: string, sheet: number[]): TestTopic & { id: TestTopicId } => ({
+  id,
+  title,
+  short,
+  sheet,
+  note: sheetNote("Review sheet", sheet),
+});
 
-export const TEST_TOPICS: TestTopic[] = [
-  { id: "T1", title: "Antiderivatives and initial-value problems", short: "Antiderivatives", sheet: [1] },
-  { id: "T2", title: "Riemann sums and sigma notation", short: "Riemann sums", sheet: [2, 3, 4] },
-  { id: "T3", title: "Definite integrals: geometry, symmetry, absolute value", short: "Definite integrals", sheet: [5, 6, 7, 8, 11] },
-  { id: "T4", title: "The Fundamental Theorem and average value", short: "FTC and average value", sheet: [9, 10] },
-  { id: "T5", title: "Substitution", short: "Substitution", sheet: [12, 13, 14, 15, 16, 21] },
-  { id: "T6", title: "Logarithms and exponentials", short: "Logs and exponentials", sheet: [17, 18, 19, 20] },
-  { id: "T7", title: "Area between curves", short: "Area between curves", sheet: [22, 23] },
-  { id: "T8", title: "True or false", short: "True or false", sheet: [] },
+export const TEST_TOPICS: Array<TestTopic & { id: TestTopicId }> = [
+  topic("T1", "Antiderivatives and initial-value problems", "Antiderivatives", [1]),
+  topic("T2", "Riemann sums and sigma notation", "Riemann sums", [2, 3, 4]),
+  topic("T3", "Definite integrals: geometry, symmetry, absolute value", "Definite integrals", [5, 6, 7, 8, 11]),
+  topic("T4", "The Fundamental Theorem and average value", "FTC and average value", [9, 10]),
+  topic("T5", "Substitution", "Substitution", [12, 13, 14, 15, 16, 21]),
+  topic("T6", "Logarithms and exponentials", "Logs and exponentials", [17, 18, 19, 20]),
+  topic("T7", "Area between curves", "Area between curves", [22, 23]),
+  topic("T8", "True or false", "True or false", []),
 ];
 
 export const FREE_RESPONSE_TOPICS: TestTopicId[] = ["T1", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -66,44 +69,8 @@ export function freeResponseWeights(): Record<TestTopicId, number> {
   return out;
 }
 
-/**
- * How a typed answer is checked (src/lib/grade.ts). Expressions use calculator syntax:
- * `^` for powers, sqrt(), pi, e, ln(), arctan(). A test checks every key against the problem's
- * SymPy-verified check.
- *  - number: any expression with that value (exact or decimal); `accept` lists other right answers.
- *  - function: the same function of `var` (no added constant), compared on `domain`.
- *  - antiderivative: the same up to an added constant, compared on `domain`.
- *  - tf: a true/false statement.
- * No key means the student checks their own work against the answer.
- */
-export type AnswerKey =
-  | { type: "number"; value: string; accept?: string[] }
-  | { type: "function"; expr: string; var?: string; domain?: [number, number] }
-  | { type: "antiderivative"; expr: string; var?: string; domain?: [number, number] }
-  | { type: "tf"; truth: boolean };
-
-/** review = from the review sheet; exam = an exam-style problem (harder); tf = true or false. */
-export type TestItemKind = "review" | "exam" | "tf";
-
-export type TestItem = {
-  /** The problem's id: a test problem (T5-p14) or an existing site problem (4.10-501). */
-  id: string;
-  topic: TestTopicId;
-  kind: TestItemKind;
-  /** The review sheet's number for this problem. */
-  sheet?: number;
-  /** The walk-through: Integration Review problems to try first when stuck, easiest first. */
-  walk: string[];
-  key?: AnswerKey;
-};
-
-const num = (value: string, accept?: string[]): AnswerKey => (accept ? { type: "number", value, accept } : { type: "number", value });
-const fn = (expr: string, domain: [number, number], v = "x"): AnswerKey => ({ type: "function", expr, var: v, domain });
-const anti = (expr: string, domain: [number, number], v = "x"): AnswerKey => ({ type: "antiderivative", expr, var: v, domain });
-const tf = (truth: boolean): AnswerKey => ({ type: "tf", truth });
-
 /** Every item, in the order the test page lists them: topic by topic, review sheet first. */
-export const TEST_ITEMS: TestItem[] = [
+export const TEST_ITEMS: Array<TestItem & { topic: TestTopicId }> = [
   // T1 antiderivatives and IVPs
   { id: "4.10-501", topic: "T1", kind: "review", sheet: 1, walk: ["4.10-481", "4.10-499", "4.10-500"], key: fn("sin(x)+tan(x)+1", [-1.2, 1.2]) },
   { id: "T1-v1", topic: "T1", kind: "exam", walk: ["4.10-499", "4.10-504"], key: fn("x^3+sin(x)+x+1", [-2, 2]) },
@@ -365,3 +332,31 @@ export const TEST_SECTIONS: SectionSeed[] = [
     ],
   },
 ];
+
+/** The Exam 4 Test as a TestDef (content/practice-test.ts), for the shared pages, mock exam and predictor. */
+export const EXAM4_TEST: TestDef = {
+  prep: "exam4",
+  name: "Exam 4 Test",
+  exam: "Exam 4",
+  examInSentence: "Exam 4",
+  base: "/exam-4-test",
+  topics: TEST_TOPICS,
+  freeTopics: FREE_RESPONSE_TOPICS,
+  tfTopic: "T8",
+  items: TEST_ITEMS,
+  weights: freeResponseWeights(),
+  defaults: TEST_DEFAULTS,
+  quick: QUICK_MOCK,
+  pastExams: 3,
+  ownProblem: (id) => /^T[0-9]-/.test(id),
+  topicOfRegular,
+  text: {
+    intro:
+      "Here are your instructor's review sheet, harder exam-style problems and a true/false section, each with a walk-through for when you're stuck.",
+    card: "The review sheet, harder exam-style problems and true/false, with walk-throughs.",
+    fullMock: "Every topic on the review sheet, mostly the harder exam-style problems, the way the real exam is set.",
+    start: "Start with your instructor's own review sheet.",
+    harder:
+      "Exam 4 is harder than the review sheet, so a Got it on a review-sheet or Study Plan problem counts for a little less than one on an exam-style problem or in a mock exam.",
+  },
+};

@@ -4,6 +4,7 @@ import {
   DEFAULT_EXAM,
   DEFAULT_PLAN,
   FINAL_SECTIONS,
+  FINAL_TEST_SECTIONS,
   SECTIONS,
   SMALL_PLAN,
   TEST_SECTIONS,
@@ -53,11 +54,13 @@ function toRow(p: ProblemSeed): typeof s.problems.$inferInsert {
  */
 export async function seedDatabase(db: DB, opts: { force?: boolean } = {}): Promise<{ inserted: number }> {
   // Integration Review sections, the Exam 4 Test's sections (also Integration Review's, kind "test"),
-  // then the Final Exam's chapters (their own preparation).
+  // then the Final Exam's chapters (their own preparation) and the Final Exam Test's sections (the
+  // Final Exam's too, kind "test").
   const all = [
     ...SECTIONS.map((sec) => ({ sec, preparation: "exam4" as const })),
     ...TEST_SECTIONS.map((sec) => ({ sec, preparation: "exam4" as const })),
     ...FINAL_SECTIONS.map((sec) => ({ sec, preparation: "final" as const })),
+    ...FINAL_TEST_SECTIONS.map((sec) => ({ sec, preparation: "final" as const })),
   ];
   for (const { sec, preparation } of all) {
     const values = { title: sec.title, objectives: sec.objectives, concepts: sec.concepts, sort: sec.sort, url: sec.url, kind: sec.kind, preparation };

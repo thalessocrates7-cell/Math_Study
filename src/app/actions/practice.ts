@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { attempts } from "@/db/schema";
 import { requireStudent } from "@/lib/auth";
-import { contextFromToken } from "@/lib/exam4-test";
+import { contextFromToken } from "@/lib/practice-test";
 import { PROBLEM_ID_RE as ID_RE, UUID_RE } from "@/lib/ids";
 import {
   openAttempt,
@@ -46,7 +46,7 @@ export async function assistAction(attemptId: string, kind: AssistKind, hintsSho
 
 /**
  * `seconds` is the on-screen time not yet saved (the rest arrives through /api/time). `context` is
- * the Exam 4 Test place the problem was opened from ("x" or "w:<item>:<step>"); it is checked
+ * the practice-test place the problem was opened from ("x" or "w:<item>:<step>"); it is checked
  * against the attempt's problem, and anything that doesn't fit is ignored.
  */
 export async function rateAction(

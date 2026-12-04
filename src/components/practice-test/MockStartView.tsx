@@ -1,24 +1,29 @@
 import { ArrowRight, Timer } from "lucide-react";
 import Link from "next/link";
-import { QUICK_MOCK } from "@content/exam-4-test";
-import { startMockAction } from "@/app/actions/exam4";
+import { testFor } from "@content/tests";
+import { startMockAction } from "@/app/actions/practice-test";
 import { PageTransition } from "@/components/PageTransition";
 import { getDb } from "@/db/client";
 import { requireStudent } from "@/lib/auth";
-import { MOCK_BASE, TEST_BASE } from "@/lib/exam4-test";
-import { getTestSettings, openMock } from "@/server/exam4-test";
+import { mockBase } from "@/lib/practice-test";
+import type { Prep } from "@/lib/prep";
+import { getTestSettings, openMock } from "@/server/practice-test";
 
-export async function MockStartView() {
+/** A practice test's mock exam page: start a full or a quick mock (or return to the one running). */
+export async function MockStartView({ prep }: { prep: Prep }) {
+  const def = testFor(prep);
+  const MOCK_BASE = mockBase(def);
+  const QUICK_MOCK = def.quick;
   const student = await requireStudent();
   const db = await getDb();
   const now = new Date();
-  const [settings, running] = await Promise.all([getTestSettings(db), openMock(db, student.id, now)]);
+  const [settings, running] = await Promise.all([getTestSettings(db, prep), openMock(db, prep, student.id, now)]);
   if (!settings.enabled) {
     return (
       <PageTransition>
         <div className="page page-narrow">
           <section className="card">
-            <p>The Exam 4 Test is turned off right now.</p>
+            <p>The {def.name} is turned off right now.</p>
           </section>
         </div>
       </PageTransition>
@@ -32,7 +37,7 @@ export async function MockStartView() {
         <nav className="breadcrumb" aria-label="Breadcrumb">
           <ol>
             <li>
-              <Link href={TEST_BASE}>Exam 4 Test</Link>
+              <Link href={def.base}>{def.name}</Link>
             </li>
             <li aria-current="page">Mock exam</li>
           </ol>
@@ -72,8 +77,9 @@ export async function MockStartView() {
                   </>
                 ) : null}
               </p>
-              <p className="small text-2">Every topic on the review sheet, mostly the harder exam-style problems, the way the real exam is set.</p>
+              <p className="small text-2">{def.text.fullMock}</p>
               <form action={startMockAction}>
+                <input type="hidden" name="prep" value={prep} />
                 <input type="hidden" name="kind" value="full" />
                 <button className="btn btn-primary btn-block" type="submit">
                   <Timer size={18} aria-hidden="true" />
@@ -96,6 +102,7 @@ export async function MockStartView() {
               </p>
               <p className="small text-2">A short check between study sessions.</p>
               <form action={startMockAction}>
+                <input type="hidden" name="prep" value={prep} />
                 <input type="hidden" name="kind" value="quick" />
                 <button className="btn btn-secondary btn-block" type="submit">
                   Start a quick mock

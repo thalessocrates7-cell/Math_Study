@@ -1,9 +1,11 @@
 /**
- * Database side of the Exam 4 Test (content/exam-4-test.ts): its class settings, each student's
- * progress on the test's items, the evidence the score predictor uses, and mock exams (mock_runs).
+ * Database side of the practice tests (the Exam 4 Test and the Final Exam Test, content/tests.ts):
+ * each test's class settings, each student's progress on its items, the evidence its score
+ * predictor uses, and its mock exams (mock_runs, one preparation per run).
  */
 import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
-import { TEST_ITEMS, TEST_TOPICS, testItem, topicOfRegular, type TestItem, type TestTopicId } from "../../content/exam-4-test";
+import type { TestDef, TestItem, TestPrep } from "../../content/practice-test";
+import { findTestItem, itemOn, testFor } from "../../content/tests";
 import type { Q } from "../db/client";
 import { attempts, mockRuns, problems, sections, settings, students, type MockRun, type Problem } from "../db/schema";
 import { todayISO } from "../lib/dates";
@@ -14,14 +16,17 @@ import { resolveTestSettings, type TestSettings } from "../lib/test-settings";
 
 // ---------------------------------------------------------------- settings
 
-export async function getTestSettings(q: Q): Promise<TestSettings> {
-  const [row] = await q.select({ testSettings: settings.testSettings }).from(settings).where(eq(settings.id, 1));
-  return resolveTestSettings(row?.testSettings);
+export async function getTestSettings(q: Q, prep: TestPrep): Promise<TestSettings> {
+  const [row] = await q.select({ exam4: settings.testSettings, final: settings.finalTestSettings }).from(settings).where(eq(settings.id, 1));
+  return resolveTestSettings(row?.[prep], testFor(prep).defaults);
 }
 
-export async function saveTestSettings(q: Q, value: TestSettings): Promise<void> {
-  // The settings row always exists after the seed; update only the test's column.
-  await q.update(settings).set({ testSettings: value, updatedAt: new Date() }).where(eq(settings.id, 1));
+export async function saveTestSettings(q: Q, prep: TestPrep, value: TestSettings): Promise<void> {
+  // The settings row always exists after the seed; update only this test's column.
+  await q
+    .update(settings)
+    .set(prep === "final" ? { finalTestSettings: value, updatedAt: new Date() } : { testSettings: value, updatedAt: new Date() })
+    .where(eq(settings.id, 1));
 }
 
 // ---------------------------------------------------------------- the student's progress
@@ -36,11 +41,13 @@ export type ItemRow = {
 
 export type TestOverview = {
   rows: ItemRow[];
-  byTopic: Record<TestTopicId, { done: number; total: number; weak: number }>;
+  byTopic: Record<string, { done: number; total: number; weak: number }>;
 };
 
-export async function loadTestOverview(q: Q, studentId: string): Promise<TestOverview> {
-  const ids = TEST_ITEMS.map((i) => i.id);
+export async function loadTestOverview(q: Q, def: TestDef, studentId: string): Promise<TestOverview> {
+  const ids = def.items.map((i) => i.id);
+  const byTopic: TestOverview["byTopic"] = Object.fromEntries(def.topics.map((t) => [t.id, { done: 0, total: 0, weak: 0 }]));
+  if (ids.length === 0) return { rows: [], byTopic };
   const [probs, rated] = await Promise.all([
     q
       .select({ id: problems.id, statement: problems.statement, difficulty: problems.difficulty, sectionId: problems.sectionId, openstaxNumber: problems.openstaxNumber, active: problems.active })
@@ -57,15 +64,15 @@ export async function loadTestOverview(q: Q, studentId: string): Promise<TestOve
   for (const r of rated) counts.set(r.problemId, (counts.get(r.problemId) ?? 0) + 1);
 
   const rows: ItemRow[] = [];
-  for (const item of TEST_ITEMS) {
+  for (const item of def.items) {
     const problem = byId.get(item.id);
     // A problem retired by the admin (or missing from an old database) drops out of the test.
     if (!problem || !problem.active) continue;
     rows.push({ item, problem, status: sums.get(item.id)?.status ?? "new", rated: counts.get(item.id) ?? 0 });
   }
-  const byTopic = Object.fromEntries(TEST_TOPICS.map((t) => [t.id, { done: 0, total: 0, weak: 0 }])) as TestOverview["byTopic"];
   for (const r of rows) {
     const b = byTopic[r.item.topic];
+    if (!b) continue;
     b.total++;
     if (r.status !== "new") b.done++;
     if (r.status === "shaky" || r.status === "lost") b.weak++;
@@ -74,10 +81,10 @@ export async function loadTestOverview(q: Q, studentId: string): Promise<TestOve
 }
 
 /**
- * The best next problem: in the topic worth the most points to improve, an unseen problem (review
- * sheet first), else the latest Lost, else Shaky, else one not yet mastered.
+ * The best next problem: in the topic worth the most points to improve, an unseen problem (the
+ * instructor's first), else the latest Lost, else Shaky, else one not yet mastered.
  */
-export function pickNextBest(rows: readonly ItemRow[], topicOrder: readonly TestTopicId[]): ItemRow | null {
+export function pickNextBest(rows: readonly ItemRow[], topicOrder: readonly string[]): ItemRow | null {
   const rank: Record<ProblemStatus, number> = { new: 0, lost: 1, shaky: 2, got_it: 3, mastered: 9 };
   const kindRank: Record<TestItem["kind"], number> = { review: 0, exam: 1, tf: 2 };
   for (const topic of topicOrder) {
@@ -98,9 +105,32 @@ function daysBetween(fromISO: string, toISO: string): number {
   return Math.max(0, Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000));
 }
 
-/** Practice ratings (test items and the related Integration Review problems) and mock answers, as evidence. */
-export async function loadEvidence(q: Q, studentId: string, now = new Date()): Promise<Evidence[]> {
+/**
+ * Which topic of this test a problem counts toward, and at what level: one of its own items; an item
+ * of the test it borrows from (mapped onto its topics); or any other problem of those environments,
+ * by section and skill tags ("regular"). Null when it fits no topic.
+ */
+function evidenceTopic(def: TestDef, problemId: string, sectionId: string, concepts: readonly string[]): { topic: string; level: Evidence["level"] } | null {
+  const own = itemOn(def, problemId);
+  if (own) return { topic: own.topic, level: own.kind };
+  const other = findTestItem(problemId);
+  if (other) {
+    const topic = def.borrows?.topic(other.topic) ?? null;
+    return topic ? { topic, level: other.kind } : null;
+  }
+  const topic = def.topicOfRegular(sectionId, concepts);
+  return topic ? { topic, level: "regular" } : null;
+}
+
+/** The environments whose work counts toward a test's prediction: its own, and the one it borrows from. */
+function evidencePreps(def: TestDef): TestPrep[] {
+  return def.borrows ? [def.prep, def.borrows.prep] : [def.prep];
+}
+
+/** Practice ratings (test items and the related problems) and mock answers, as evidence. */
+export async function loadEvidence(q: Q, def: TestDef, studentId: string, now = new Date()): Promise<Evidence[]> {
   const today = todayISO(now);
+  const preps = evidencePreps(def);
   const [rated, runs] = await Promise.all([
     q
       .select({
@@ -117,26 +147,25 @@ export async function loadEvidence(q: Q, studentId: string, now = new Date()): P
       .from(attempts)
       .innerJoin(problems, eq(problems.id, attempts.problemId))
       .innerJoin(sections, eq(sections.id, problems.sectionId))
-      .where(and(eq(attempts.studentId, studentId), isNotNull(attempts.ratedAt), eq(sections.preparation, "exam4"))),
+      .where(and(eq(attempts.studentId, studentId), isNotNull(attempts.ratedAt), inArray(sections.preparation, preps))),
     q
       .select()
       .from(mockRuns)
-      .where(and(eq(mockRuns.studentId, studentId), isNotNull(mockRuns.submittedAt))),
+      .where(and(eq(mockRuns.studentId, studentId), isNotNull(mockRuns.submittedAt), inArray(mockRuns.preparation, preps))),
   ]);
   const out: Evidence[] = [];
   for (const r of rated) {
     if (r.rating !== "got_it" && r.rating !== "shaky" && r.rating !== "lost") continue;
-    const item = testItem(r.problemId);
-    const topic = item?.topic ?? topicOfRegular(r.sectionId, r.concepts);
-    if (!topic) continue;
+    const at = evidenceTopic(def, r.problemId, r.sectionId, r.concepts);
+    if (!at) continue;
     const clean = r.rating === "got_it" && !r.solutionViewed && !r.answerRevealed;
     out.push({
-      topic,
+      topic: at.topic,
       score: practiceScore({ rating: r.rating, hintsShown: r.hintsShown, answerRevealed: r.answerRevealed, solutionViewed: r.solutionViewed }),
-      level: item ? item.kind : "regular",
+      level: at.level,
       source: "practice",
       daysAgo: r.ratedDay ? daysBetween(r.ratedDay, today) : 0,
-      seconds: clean && topic !== "T8" && r.activeSeconds > 0 ? r.activeSeconds : null,
+      seconds: clean && at.topic !== def.tfTopic && r.activeSeconds > 0 ? r.activeSeconds : null,
     });
   }
   for (const run of runs) {
@@ -144,12 +173,14 @@ export async function loadEvidence(q: Q, studentId: string, now = new Date()): P
     const day = todayISO(run.submittedAt ?? run.startedAt);
     for (const id of run.itemIds) {
       const res = results[id];
-      const item = testItem(id);
+      const item = findTestItem(id);
       if (!res || !item || res.verdict === "unchecked") continue;
+      const topic = itemOn(def, id) ? item.topic : (def.borrows?.topic(item.topic) ?? null);
+      if (!topic) continue;
       const credit = res.verdict === "right" ? 1 : res.verdict === "partly" ? 0.5 : 0;
       const secs = run.answers[id]?.seconds;
       out.push({
-        topic: item.topic,
+        topic,
         score: credit,
         level: item.kind,
         source: "mock",
@@ -161,23 +192,41 @@ export async function loadEvidence(q: Q, studentId: string, now = new Date()): P
   return out;
 }
 
-export async function predictionFor(q: Q, student: { id: string; testProfile: TestProfile | null }, now = new Date()): Promise<Prediction> {
-  const [evidence, s] = await Promise.all([loadEvidence(q, student.id, now), getTestSettings(q)]);
+type ProfileStudent = { id: string; testProfile: TestProfile | null; finalTestProfile?: TestProfile | null };
+
+/**
+ * The predictor's inputs for a test. The Final Exam Test asks for Exams 1–4; until the student enters
+ * its own, the Exam 4 Test's answers (Exams 1–3) fill in the earlier exams.
+ */
+export function profileFor(def: TestDef, student: ProfileStudent): TestProfile {
+  if (def.prep !== "final") return student.testProfile ?? {};
+  const own = student.finalTestProfile ?? {};
+  if (own.updatedAt) return own;
+  const earlier = student.testProfile?.pastScores ?? [];
+  return earlier.some((s) => typeof s === "number") ? { pastScores: [0, 1, 2, 3].map((i) => earlier[i] ?? null) } : {};
+}
+
+export async function predictionFor(q: Q, def: TestDef, student: ProfileStudent, now = new Date()): Promise<Prediction> {
+  const [evidence, s] = await Promise.all([loadEvidence(q, def, student.id, now), getTestSettings(q, def.prep)]);
   return predict({
+    def,
     evidence,
-    profile: student.testProfile ?? {},
+    profile: profileFor(def, student),
     exam: { minutes: s.minutes, problems: s.problems, tf: s.tf, tfShare: s.tfShare },
     // Same day, same evidence: the same number (it only moves when something changes).
     seed: `${student.id}:${todayISO(now)}`,
   });
 }
 
-export async function saveTestProfile(q: Q, studentId: string, profile: TestProfile): Promise<void> {
-  await q.update(students).set({ testProfile: profile }).where(eq(students.id, studentId));
+export async function saveTestProfile(q: Q, prep: TestPrep, studentId: string, profile: TestProfile): Promise<void> {
+  await q
+    .update(students)
+    .set(prep === "final" ? { finalTestProfile: profile } : { testProfile: profile })
+    .where(eq(students.id, studentId));
 }
 
-/** Reads the predictor's form values; returns the profile or an error message. */
-export function parseProfile(raw: { past: unknown[]; sleep: unknown; stress: unknown }): TestProfile | { error: string } {
+/** Reads the predictor's form values (`count` earlier exams); returns the profile or an error message. */
+export function parseProfile(raw: { past: unknown[]; sleep: unknown; stress: unknown }, count = 3): TestProfile | { error: string } {
   const toNum = (v: unknown): number | null => {
     if (v === null || v === undefined) return null;
     const s = String(v).trim().replace(/%$/, "");
@@ -185,7 +234,7 @@ export function parseProfile(raw: { past: unknown[]; sleep: unknown; stress: unk
     const n = Number(s);
     return Number.isFinite(n) ? n : Number.NaN;
   };
-  const past = raw.past.slice(0, 3).map(toNum);
+  const past = raw.past.slice(0, count).map(toNum);
   if (past.some((p) => p !== null && (Number.isNaN(p) || p < 0 || p > 110))) return { error: "Exam scores are percentages from 0 to 110 (leave a box empty to skip it)." };
   const sleep = toNum(raw.sleep);
   if (sleep !== null && (Number.isNaN(sleep) || sleep < 0 || sleep > 16)) return { error: "Sleep is hours from 0 to 16." };
@@ -196,8 +245,13 @@ export function parseProfile(raw: { past: unknown[]; sleep: unknown; stress: unk
 
 // ---------------------------------------------------------------- mock exams
 
-export async function listMocks(q: Q, studentId: string): Promise<MockRun[]> {
-  return q.select().from(mockRuns).where(eq(mockRuns.studentId, studentId)).orderBy(desc(mockRuns.startedAt)).limit(20);
+export async function listMocks(q: Q, prep: TestPrep, studentId: string): Promise<MockRun[]> {
+  return q
+    .select()
+    .from(mockRuns)
+    .where(and(eq(mockRuns.studentId, studentId), eq(mockRuns.preparation, prep)))
+    .orderBy(desc(mockRuns.startedAt))
+    .limit(20);
 }
 
 export async function getMock(q: Q, studentId: string, runId: string): Promise<MockRun | null> {
@@ -205,26 +259,26 @@ export async function getMock(q: Q, studentId: string, runId: string): Promise<M
   return row ?? null;
 }
 
-/** The student's unfinished run, if one is still inside its time. */
-export async function openMock(q: Q, studentId: string, now = new Date()): Promise<MockRun | null> {
+/** The student's unfinished run on this test, if one is still inside its time. */
+export async function openMock(q: Q, prep: TestPrep, studentId: string, now = new Date()): Promise<MockRun | null> {
   const rows = await q
     .select()
     .from(mockRuns)
-    .where(and(eq(mockRuns.studentId, studentId), isNull(mockRuns.submittedAt)))
+    .where(and(eq(mockRuns.studentId, studentId), eq(mockRuns.preparation, prep), isNull(mockRuns.submittedAt)))
     .orderBy(desc(mockRuns.startedAt));
   return rows.find((r) => r.deadline.getTime() > now.getTime()) ?? null;
 }
 
-/** Starts a mock exam, unless one is already running (then that one is returned). */
-export async function startMock(q: Q, studentId: string, kind: MockKind, now = new Date()): Promise<MockRun> {
-  const running = await openMock(q, studentId, now);
+/** Starts a mock exam on a test, unless one is already running there (then that one is returned). */
+export async function startMock(q: Q, def: TestDef, studentId: string, kind: MockKind, now = new Date()): Promise<MockRun> {
+  const running = await openMock(q, def.prep, studentId, now);
   if (running) return running;
-  const [s, earlier] = await Promise.all([getTestSettings(q), listMocks(q, studentId)]);
-  const shape = mockShape(kind, s);
+  const [s, earlier] = await Promise.all([getTestSettings(q, def.prep), listMocks(q, def.prep, studentId)]);
+  const shape = mockShape(def, kind, s);
   const seen = new Set(earlier.flatMap((r) => r.itemIds));
-  const itemIds = composeMock({ kind, shape, seen, seed: `${studentId}:${now.toISOString()}` });
+  const itemIds = composeMock({ def, kind, shape, seen, seed: `${studentId}:${now.toISOString()}` });
   const deadline = new Date(now.getTime() + shape.minutes * 60_000);
-  const [row] = await q.insert(mockRuns).values({ studentId, kind, startedAt: now, deadline, itemIds, answers: {} }).returning();
+  const [row] = await q.insert(mockRuns).values({ studentId, preparation: def.prep, kind, startedAt: now, deadline, itemIds, answers: {} }).returning();
   return row;
 }
 
@@ -252,9 +306,9 @@ export async function finishMock(q: Q, studentId: string, runId: string, now = n
   const run = await getMock(q, studentId, runId);
   if (!run) return null;
   if (run.submittedAt) return run;
-  const s = await getTestSettings(q);
+  const s = await getTestSettings(q, run.preparation);
   const results = gradeRun(run.itemIds, run.answers);
-  const score = scoreRun(run.itemIds, results, mockShape(run.kind, s)).score;
+  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s)).score;
   const submittedAt = now.getTime() > run.deadline.getTime() ? run.deadline : now;
   const [row] = await q
     .update(mockRuns)
@@ -267,10 +321,10 @@ export async function finishMock(q: Q, studentId: string, runId: string, now = n
 /** The student's own mark on a free-response question after the run (right, partly, wrong). */
 export async function markMockAnswer(q: Q, studentId: string, runId: string, itemId: string, verdict: "right" | "partly" | "wrong"): Promise<MockRun | null> {
   const run = await getMock(q, studentId, runId);
-  if (!run || !run.submittedAt || !run.itemIds.includes(itemId) || testItem(itemId)?.kind === "tf") return run;
-  const s = await getTestSettings(q);
+  if (!run || !run.submittedAt || !run.itemIds.includes(itemId) || findTestItem(itemId)?.kind === "tf") return run;
+  const s = await getTestSettings(q, run.preparation);
   const results: MockResults = { ...(run.results ?? {}), [itemId]: { verdict, auto: false } };
-  const score = scoreRun(run.itemIds, results, mockShape(run.kind, s)).score;
+  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s)).score;
   const [row] = await q.update(mockRuns).set({ results, score }).where(eq(mockRuns.id, runId)).returning();
   return row;
 }

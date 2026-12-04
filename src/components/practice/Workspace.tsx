@@ -4,10 +4,10 @@ import { ArrowLeft, ArrowRight, BookOpenCheck, Check, ChevronDown, Eye, Info, Li
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { AnswerKey } from "@content/exam-4-test";
+import type { AnswerKey } from "@content/practice-test";
 import { assistAction, openAttemptAction, pauseSessionAction, rateAction } from "@/app/actions/practice";
-import { AnswerCheck } from "@/components/exam4/AnswerCheck";
-import { TrueFalse } from "@/components/exam4/TrueFalse";
+import { AnswerCheck } from "@/components/practice-test/AnswerCheck";
+import { TrueFalse } from "@/components/practice-test/TrueFalse";
 import type { AttemptState, RateOutcome } from "@/server/practice";
 import { NotesBox } from "./NotesBox";
 import { useQuietTimer } from "./useQuietTimer";

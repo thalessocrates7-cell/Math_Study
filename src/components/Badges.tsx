@@ -1,7 +1,7 @@
 import { BadgeCheck, Check, Circle, CircleCheck, CircleX, TriangleExclamationPoint, WavesHorizontal, X } from "lucide-react";
-import { testItem } from "@content/exam-4-test";
+import { findTestItem, isTestProblemId } from "@content/tests";
 import { DIFFICULTY_LABEL, type Difficulty } from "@content/types";
-import { itemLabel } from "@/lib/exam4-test";
+import { itemLabel } from "@/lib/practice-test";
 import type { ProblemStatus } from "@/lib/mastery";
 
 const LETTER: Record<Difficulty, string> = { F: "F", C: "C", Ch: "Ch" };
@@ -63,8 +63,8 @@ export function sectionLabel(sectionId: string, title: string): string {
 
 export function problemLabel(openstax: number | null, problemId: string): string {
   if (openstax) return `Exercise ${openstax}`;
-  // The Exam 4 Test's own problems have names of their own ("Review sheet 14", "True or false 3").
-  const item = /^T[0-9]-/.test(problemId) ? testItem(problemId) : undefined;
+  // The practice tests' own problems have names of their own ("Review sheet 14", "Exam 1 review 9", "True or false 3").
+  const item = isTestProblemId(problemId) ? findTestItem(problemId) : undefined;
   if (item) return itemLabel(item);
   return `Practice ${problemId.split("-")[1]?.toUpperCase() ?? ""}`.trim();
 }

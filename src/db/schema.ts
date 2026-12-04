@@ -64,6 +64,8 @@ export const students = pgTable("students", {
   finalExamDateOverride: date("final_exam_date_override", { mode: "string" }),
   /** What the student told the Exam 4 Test's score predictor (past exam scores, sleep, stress). */
   testProfile: jsonb("test_profile").$type<TestProfile>().notNull().default({}),
+  /** What the student told the Final Exam Test's score predictor (Exams 1–4, sleep, stress). */
+  finalTestProfile: jsonb("final_test_profile").$type<TestProfile>().notNull().default({}),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -293,18 +295,23 @@ export const settings = pgTable("settings", {
   finalExamTime: text("final_exam_time"),
   /** The Exam 4 Test: on/off and the real exam's format; anything missing uses TEST_DEFAULTS. */
   testSettings: jsonb("test_settings").$type<TestSettingsOverride>().notNull().default({}),
+  /** The Final Exam Test: on/off and the Final's format; anything missing uses FINAL_TEST.defaults. */
+  finalTestSettings: jsonb("final_test_settings").$type<TestSettingsOverride>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**
- * A timed mock exam on the Exam 4 Test. The questions are fixed when it starts; answers save as the
- * student goes; results are filled in when it is submitted (or when time runs out and it is opened).
+ * A timed mock exam on a practice test (the Exam 4 Test, or the Final Exam Test). The questions are
+ * fixed when it starts; answers save as the student goes; results are filled in when it is submitted
+ * (or when time runs out and it is opened).
  */
 export const mockRuns = pgTable(
   "mock_runs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     studentId: uuid("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
+    /** Which test: the Exam 4 Test (exam4, every run before the Final Exam Test) or the Final Exam Test (final). */
+    preparation: preparation("preparation").notNull().default("exam4"),
     /** "full" (the real exam's format) or "quick" (a short check). */
     kind: text("kind").$type<MockKind>().notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),

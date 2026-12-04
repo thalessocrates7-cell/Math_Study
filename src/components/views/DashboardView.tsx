@@ -2,7 +2,7 @@ import { ArrowRight, BadgeCheck, CalendarDays, ChevronRight, CircleCheck, Clipbo
 import Link from "next/link";
 import { FINAL_POOL } from "@content/index";
 import { problemLabel, RatingPill } from "@/components/Badges";
-import { ScoreStrip } from "@/components/exam4/ScoreStrip";
+import { ScoreStrip } from "@/components/practice-test/ScoreStrip";
 import { PageTransition } from "@/components/PageTransition";
 import { ProgressBar } from "@/components/Progress";
 import { StudyCard } from "@/components/session/StudyCard";
@@ -13,19 +13,21 @@ import { requireStudent } from "@/lib/auth";
 import { defaultSection, planHref } from "@/lib/checklist";
 import { computeCoverage } from "@/lib/coverage";
 import { clockHHMM, formatFullDate, formatLongDate, greeting } from "@/lib/dates";
-import { countdownLabel, countdownTo, formatExamTime, practiceLink, type Prep, TEST_BASE } from "@/lib/prep";
+import { testFor } from "@content/tests";
+import { countdownLabel, countdownTo, formatExamTime, practiceLink, type Prep } from "@/lib/prep";
 import { loadChecks } from "@/server/checklist";
-import { getTestSettings, loadTestOverview, predictionFor } from "@/server/exam4-test";
+import { getTestSettings, loadTestOverview, predictionFor } from "@/server/practice-test";
 import { loadStudentModel } from "@/server/model";
 import { dashboardStats, loadStudentState, sectionProgress } from "@/server/progress";
 
-/** The Exam 4 Test's card on the Integration Review Dashboard (null when the test is off). */
-async function testCardData(db: Awaited<ReturnType<typeof getDb>>, student: Awaited<ReturnType<typeof requireStudent>>, now: Date) {
-  const settings = await getTestSettings(db);
+/** The practice test's card on the Dashboard (the Exam 4 Test, or the Final Exam Test); null when the test is off. */
+async function testCardData(db: Awaited<ReturnType<typeof getDb>>, student: Awaited<ReturnType<typeof requireStudent>>, now: Date, prep: Prep) {
+  const def = testFor(prep);
+  const settings = await getTestSettings(db, prep);
   if (!settings.enabled) return null;
-  const [overview, prediction] = await Promise.all([loadTestOverview(db, student.id), predictionFor(db, student, now)]);
+  const [overview, prediction] = await Promise.all([loadTestOverview(db, def, student.id), predictionFor(db, def, student, now)]);
   const tried = overview.rows.filter((r) => r.status !== "new").length;
-  return { tried, total: overview.rows.length, prediction };
+  return { def, tried, total: overview.rows.length, prediction };
 }
 
 /**
@@ -40,7 +42,7 @@ export async function DashboardView({ prep }: { prep: Prep }) {
     loadStudentState(db, student.id, prep),
     loadStudentModel(db, student, now, prep),
     loadChecks(db, student.id, prep),
-    prep === "exam4" ? testCardData(db, student, now) : Promise.resolve(null),
+    testCardData(db, student, now, prep),
   ]);
   const { routes, today } = loaded;
   const final = prep === "final";
@@ -155,10 +157,10 @@ export async function DashboardView({ prep }: { prep: Prep }) {
               </span>
               <div className="stack-sm">
                 <h2 id="test-card-title" className="card-title" style={{ marginBottom: 0 }}>
-                  Exam 4 Test
+                  {test.def.name}
                 </h2>
                 <p className="small text-2">
-                  The review sheet, harder exam-style problems and true/false, with walk-throughs. {test.tried} of {test.total} tried.
+                  {test.def.text.card} {test.tried} of {test.total} tried.
                 </p>
               </div>
             </div>
@@ -171,8 +173,8 @@ export async function DashboardView({ prep }: { prep: Prep }) {
               </p>
               <ScoreStrip low={test.prediction.low} high={test.prediction.high} median={test.prediction.median} compact />
             </div>
-            <Link className="btn btn-secondary" href={TEST_BASE}>
-              Open the Exam 4 Test
+            <Link className="btn btn-secondary" href={test.def.base}>
+              Open the {test.def.name}
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </section>

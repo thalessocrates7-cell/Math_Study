@@ -1,7 +1,8 @@
 import { CircleX, Route, TriangleExclamationPoint, X } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { testItem } from "@content/exam-4-test";
+import type { TestDef } from "@content/practice-test";
+import { itemOn, testFor } from "@content/tests";
 import { DIFFICULTIES, DIFFICULTY_BLURB, DIFFICULTY_LABEL } from "@content/types";
 import { skipItemAction } from "@/app/actions/session";
 import { DifficultyBadge, problemLabel, RatingPill } from "@/components/Badges";
@@ -21,17 +22,16 @@ import {
   neighborItem,
   parseTestContext,
   positionInTopic,
-  TEST_BASE,
   testHref,
   topicHref,
   topicShort,
   topicTitle,
   walkHref,
-} from "@/lib/exam4-test";
+} from "@/lib/practice-test";
 import { UUID_RE } from "@/lib/ids";
 import { practiceLink, type Prep, routesFor } from "@/lib/prep";
 import { renderRich } from "@/lib/tex";
-import { loadTestOverview } from "@/server/exam4-test";
+import { loadTestOverview } from "@/server/practice-test";
 import { type HistoryRow, problemHistory, workspaceData } from "@/server/practice";
 import { sessionBarFor } from "@/server/sessions";
 
@@ -48,11 +48,15 @@ const REASON: Record<string, string> = {
   easier: "Easier problem on the same idea",
 };
 
-/** A walk-through step's name: "5.5 Exercise 276", "5.4 Practice O2", or a test item's own name. */
-function stepLabel(id: string): string {
-  const it = testItem(id);
-  if (it) return `${topicShort(it.topic)}, ${itemLabel(it)}`;
+/**
+ * A walk-through step's name: "5.5 Exercise 276", "5.4 Practice O2", "Chapter 2, Exercise 213" (a
+ * Final Exam question), or a test item's own name.
+ */
+function stepLabel(def: TestDef, id: string): string {
+  const it = itemOn(def, id);
+  if (it) return `${topicShort(def, it.topic)}, ${itemLabel(it)}`;
   const [sec, num = ""] = id.split("-");
+  if (/^\d+$/.test(sec)) return /^\d+$/.test(num) ? `Chapter ${sec}, Exercise ${num}` : `Chapter ${sec}, Practice ${num.toUpperCase()}`;
   return /^\d+$/.test(num) ? `${sec} Exercise ${num}` : `${sec} Practice ${num.toUpperCase()}`;
 }
 
@@ -87,18 +91,20 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
   const final = prep === "final";
 
   const { problem, section } = data;
-  /** One of the Exam 4 Test's own sections (T1–T8). */
-  const testSection = section.id.startsWith("T");
+  /** This environment's practice test: the Exam 4 Test, or the Final Exam Test. */
+  const def = testFor(prep);
+  /** One of the test's own sections (T1–T8, F1–F10). */
+  const testSection = section.kind === "test";
   const label = problemLabel(problem.openstaxNumber, problem.id);
   const pct = data.total ? Math.round((data.done / data.total) * 100) : 0;
   const itemOpen = bar ? bar.item.status !== "done" && bar.item.status !== "skipped" : false;
 
-  // The Exam 4 Test: opened as a test item (?x=1) or as a step of an item's walk-through (?w=&k=).
-  const ctx = !bar && prep === "exam4" ? parseTestContext(problem.id, { x: sp.x, w: sp.w, k: sp.k, item: sp.item }) : null;
-  const ctxItem = ctx ? testItem(ctx.itemId)! : null;
+  // The test: opened as a test item (?x=1) or as a step of an item's walk-through (?w=&k=).
+  const ctx = !bar ? parseTestContext(def, problem.id, { x: sp.x, w: sp.w, k: sp.k, item: sp.item }) : null;
+  const ctxItem = ctx ? itemOn(def, ctx.itemId)! : null;
   /** The problem on screen as a test item (for its key and true/false mode), however it was opened. */
-  const ownItem = testItem(problem.id) ?? null;
-  const overview = ctx?.kind === "test" ? await loadTestOverview(db, student.id) : null;
+  const ownItem = itemOn(def, problem.id) ?? null;
+  const overview = ctx?.kind === "test" ? await loadTestOverview(db, def, student.id) : null;
   const topicCounts = ctx?.kind === "test" && overview ? overview.byTopic[ctxItem!.topic] : null;
   const walkSteps = ctxItem?.walk ?? [];
 
@@ -129,12 +135,12 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
             const current = ctx?.kind === "walk" && ctx.step === i;
             return (
               <li key={id} className={current ? "walk-current" : undefined}>
-                <Link href={walkHref(ctxItem.id, i)!} aria-current={current ? "step" : undefined}>
+                <Link href={walkHref(def, ctxItem.id, i)!} aria-current={current ? "step" : undefined}>
                   <span className="walk-n" aria-hidden="true">
                     {i + 1}
                   </span>
                   <span>
-                    Step {i + 1}: {stepLabel(id)}
+                    Step {i + 1}: {stepLabel(def, id)}
                   </span>
                 </Link>
               </li>
@@ -142,7 +148,7 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
           })}
           {ctx?.kind === "walk" ? (
             <li>
-              <Link href={testHref(ctxItem.id)}>
+              <Link href={testHref(def, ctxItem.id)}>
                 <span className="walk-n" aria-hidden="true">
                   <Route size={14} />
                 </span>
@@ -158,9 +164,9 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
     <>
       {walkCard}
       <section className="card side-card" aria-labelledby="section-info-title">
-        <h2 id="section-info-title">{prep === "final" ? "Chapter Info" : testSection ? "Topic" : "Section Info"}</h2>
+        <h2 id="section-info-title">{testSection ? "Topic" : prep === "final" ? "Chapter Info" : "Section Info"}</h2>
         <p className="small" style={{ fontWeight: 600 }}>
-          {testSection && ownItem ? topicTitle(ownItem.topic) : `${section.id} – ${section.title}`}
+          {testSection && ownItem ? topicTitle(def, ownItem.topic) : `${section.id} – ${section.title}`}
         </p>
         <p className="small text-2" style={{ marginTop: 8 }}>
           <span style={{ fontWeight: 600, color: "var(--text)" }}>Learning objective: </span>
@@ -238,34 +244,34 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
 
   const planLink = planHref(section.id, difficultyToLevel(problem.difficulty), prep);
   const crumb = ctx
-    ? { href: TEST_BASE, text: "Exam 4 Test" }
+    ? { href: def.base, text: def.name }
     : bar
       ? { href: routes.session, text: "Today's Session" }
       : data.reviewItem
         ? { href: routes.review, text: "Review Queue" }
         : testSection
-          ? { href: TEST_BASE, text: "Exam 4 Test" }
+          ? { href: def.base, text: def.name }
           : { href: planLink, text: "Study Plan" };
   // The second crumb: the test topic for a test item, otherwise the problem's section.
   const crumb2 =
     ctx?.kind === "test"
-      ? { href: topicHref(ctxItem!.topic), text: topicTitle(ctxItem!.topic) }
+      ? { href: topicHref(def, ctxItem!.topic), text: topicTitle(def, ctxItem!.topic) }
       : ctx?.kind === "walk"
-        ? { href: testHref(ctxItem!.id), text: itemLabel(ctxItem!) }
+        ? { href: testHref(def, ctxItem!.id), text: itemLabel(ctxItem!) }
         : testSection && ownItem
-          ? { href: topicHref(ownItem.topic), text: topicTitle(ownItem.topic) }
+          ? { href: topicHref(def, ownItem.topic), text: topicTitle(def, ownItem.topic) }
           : { href: planLink, text: `${section.id} ${section.title}` };
   // X leaves the problem: back to today's session, to the test (or the item being walked through), or to
   // this problem's own section and level in the Study Plan.
   const exit =
     ctx?.kind === "test"
-      ? topicHref(ctxItem!.topic)
+      ? topicHref(def, ctxItem!.topic)
       : ctx?.kind === "walk"
-        ? testHref(ctxItem!.id)
+        ? testHref(def, ctxItem!.id)
         : exitHref({ sessionId: bar ? bar.sessionId : null, sectionId: section.id, difficulty: problem.difficulty, problemId: problem.id, prep });
   const exitTo =
     ctx?.kind === "test"
-      ? "the Exam 4 Test"
+      ? `the ${def.name}`
       : ctx?.kind === "walk"
         ? itemLabel(ctxItem!)
         : bar
@@ -273,17 +279,17 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
           : `${section.id} ${DIFFICULTY_LABEL[problem.difficulty]} in the Study Plan`;
   // Previous / Next walk the Study Plan's list (problems opened from the Study Plan), or the test's own
   // order (test items). Past either end they do what X does. A walk-through is a straight path: no pager.
-  const testPos = ctx?.kind === "test" ? positionInTopic(ctxItem!.id) : null;
-  const prevItem = ctx?.kind === "test" ? neighborItem(ctxItem!.id, -1) : null;
-  const nextItem = ctx?.kind === "test" ? neighborItem(ctxItem!.id, 1) : null;
+  const testPos = ctx?.kind === "test" ? positionInTopic(def, ctxItem!.id) : null;
+  const prevItem = ctx?.kind === "test" ? neighborItem(def, ctxItem!.id, -1) : null;
+  const nextItem = ctx?.kind === "test" ? neighborItem(def, ctxItem!.id, 1) : null;
   const pager =
     ctx?.kind === "test" && testPos
       ? {
-          prevHref: prevItem ? testHref(prevItem.id) : exit,
-          nextHref: nextItem ? testHref(nextItem.id) : exit,
+          prevHref: prevItem ? testHref(def, prevItem.id) : exit,
+          nextHref: nextItem ? testHref(def, nextItem.id) : exit,
           prevLabel: prevItem ? `Previous: ${itemLabel(prevItem)}` : `Previous: back to ${exitTo}`,
           nextLabel: nextItem ? `Next: ${itemLabel(nextItem)}` : `Next: back to ${exitTo}`,
-          label: `${topicShort(ctxItem!.topic)} ${testPos.index} of ${testPos.total}`,
+          label: `${topicShort(def, ctxItem!.topic)} ${testPos.index} of ${testPos.total}`,
         }
       : !ctx && !bar && !data.reviewItem && data.position && !testSection
         ? {
@@ -302,9 +308,9 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
         : `${section.id} – ${section.title}`;
   const lede =
     ctx?.kind === "test"
-      ? `Exam 4 Test: ${topicTitle(ctxItem!.topic)}`
+      ? `${def.name}: ${topicTitle(def, ctxItem!.topic)}`
       : testSection && ownItem
-        ? `Exam 4 Test: ${topicTitle(ownItem.topic)}`
+        ? `${def.name}: ${topicTitle(def, ownItem.topic)}`
         : !bar && data.reviewItem
           ? REASON[data.reviewItem.reason]
           : null;
@@ -370,7 +376,7 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
               <span style={{ fontWeight: 600 }}>
                 Walking through {itemLabel(ctxItem!)}: step {ctx.step + 1} of {walkSteps.length}
               </span>
-              <Link className="card-link" href={testHref(ctxItem!.id)}>
+              <Link className="card-link" href={testHref(def, ctxItem!.id)}>
                 Back to the problem
               </Link>
             </div>
@@ -381,13 +387,13 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
           <div className="ws-progress">
             <div className="spread small">
               <span style={{ fontWeight: 600 }}>
-                {topicShort(ctxItem!.topic)}: {testPos?.index} of {testPos?.total}
+                {topicShort(def, ctxItem!.topic)}: {testPos?.index} of {testPos?.total}
               </span>
               <span className="text-2 num">
                 {topicCounts.done} of {topicCounts.total} tried
               </span>
             </div>
-            <ProgressBar value={topicCounts.done} max={topicCounts.total} label={`${topicTitle(ctxItem!.topic)} progress on the Exam 4 Test`} />
+            <ProgressBar value={topicCounts.done} max={topicCounts.total} label={`${topicTitle(def, ctxItem!.topic)} progress on the ${def.name}`} />
           </div>
         ) : data.position && !testSection ? (
           <div className="ws-progress">
@@ -411,7 +417,7 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
           context={contextToken(ctx)}
           tf={tf}
           answerKey={answerKey}
-          walk={ctx?.kind === "test" && walkSteps.length > 0 ? { href: walkHref(ctxItem!.id, 0)!, steps: walkSteps.length } : null}
+          walk={ctx?.kind === "test" && walkSteps.length > 0 ? { href: walkHref(def, ctxItem!.id, 0)!, steps: walkSteps.length } : null}
           problemId={problem.id}
           itemId={data.reviewItem?.id ?? null}
           sessionItemId={bar ? bar.item.id : null}
@@ -429,19 +435,23 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
           asideBottom={asideBottom}
         />
         <p className="xsmall muted" style={{ marginTop: 24 }}>
-          {final
-            ? problem.openstaxNumber
-              ? `From OpenStax Calculus Volume 1, Chapter ${section.id} Review Exercises, Exercise ${problem.openstaxNumber} (CC BY-NC-SA 4.0).`
-              : `Original practice problem in the style of OpenStax Calculus Volume 1, Chapter ${section.id}.`
-            : problem.source === "professor"
-              ? `From the instructor's Review Problems for Exam #4${ownItem?.sheet ? ` (Problem ${ownItem.sheet})` : ""}. Hints and worked solutions are original to this site.`
-              : testSection
-                ? ownItem?.kind === "tf"
-                  ? "Original true/false statement written for this site's Exam 4 Test."
-                  : "Original exam-style problem written for this site's Exam 4 Test."
-                : problem.openstaxNumber
-                  ? `Adapted from OpenStax Calculus Volume 1, Section ${section.id}, Exercise ${problem.openstaxNumber} (CC BY-NC-SA 4.0).${ownItem?.sheet ? ` It is also Problem ${ownItem.sheet} on the Exam 4 review sheet.` : ""}`
-                  : `Original practice problem in the style of OpenStax Calculus Volume 1, Section ${section.id}.`}
+          {ownItem?.credit
+            ? ownItem.credit
+            : testSection
+              ? problem.source === "professor"
+                ? `From the instructor's Review Problems for Exam #4${ownItem?.sheet ? ` (Problem ${ownItem.sheet})` : ""}. Hints and worked solutions are original to this site.`
+                : ownItem?.kind === "tf"
+                  ? `Original true/false statement written for this site's ${def.name}.`
+                  : `Original exam-style problem written for this site's ${def.name}.`
+              : final
+                ? problem.openstaxNumber
+                  ? `From OpenStax Calculus Volume 1, Chapter ${section.id} Review Exercises, Exercise ${problem.openstaxNumber} (CC BY-NC-SA 4.0).`
+                  : `Original practice problem in the style of OpenStax Calculus Volume 1, Chapter ${section.id}.`
+                : problem.source === "professor"
+                  ? `From the instructor's Review Problems for Exam #4${ownItem?.sheet ? ` (Problem ${ownItem.sheet})` : ""}. Hints and worked solutions are original to this site.`
+                  : problem.openstaxNumber
+                    ? `Adapted from OpenStax Calculus Volume 1, Section ${section.id}, Exercise ${problem.openstaxNumber} (CC BY-NC-SA 4.0).${ownItem?.sheet ? ` It is also Problem ${ownItem.sheet} on the Exam 4 review sheet.` : ""}`
+                    : `Original practice problem in the style of OpenStax Calculus Volume 1, Section ${section.id}.`}
         </p>
       </div>
     </PageTransition>

@@ -1,10 +1,10 @@
 /**
- * Checks a typed answer against an Exam 4 Test answer key (content/exam-4-test.ts). Numeric, so
+ * Checks a typed answer against a practice test's answer key (content/practice-test.ts). Numeric, so
  * equivalent forms pass: 2sqrt(2)/4 for sqrt(2)/2, sin(x^2)^2/4 or -cos(2x^2)/16 for the same
  * antiderivative. Pure and dependency-free: the practice page uses it for instant feedback, and the
  * mock exam grades with it on the server.
  */
-import type { AnswerKey } from "../../content/exam-4-test";
+import type { AnswerKey } from "../../content/practice-test";
 import { evaluate, type Node, ParseError, parseExpr, stripConstant, toTex, variablesOf } from "./math-expr";
 
 export type Verdict = "right" | "wrong" | "unreadable";

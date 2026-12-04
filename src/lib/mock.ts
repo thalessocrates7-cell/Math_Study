@@ -1,22 +1,16 @@
 /**
- * Mock exams on the Exam 4 Test: which questions a run gets, how its answers are graded, and its
- * score. Pure (no database); src/server/exam4-test.ts stores runs in mock_runs.
+ * Mock exams on a practice test (the Exam 4 Test, the Final Exam Test): which questions a run gets,
+ * how its answers are graded, and its score. Pure (no database); src/server/practice-test.ts stores
+ * runs in mock_runs.
  *
  * A full mock matches the real exam's format from settings (by default 10 problems and 8 true/false
- * statements in 120 minutes). Problems are spread over topics T1–T7 by the review sheet's weights
+ * statements in 120 minutes). Problems are spread over the test's free-response topics by its weights
  * (every topic at least once when there is room), mostly exam-style problems the student hasn't
- * met in a mock yet, with some review-sheet problems mixed in. A quick mock is 3 problems and 3
- * true/false in 30 minutes.
+ * met in a mock yet, with some of the instructor's own problems mixed in. A quick mock is 3 problems
+ * and 3 true/false in 30 minutes.
  */
-import {
-  FREE_RESPONSE_TOPICS,
-  QUICK_MOCK,
-  TEST_ITEMS,
-  freeResponseWeights,
-  testItem,
-  type TestItem,
-  type TestTopicId,
-} from "../../content/exam-4-test";
+import type { TestDef, TestItem } from "../../content/practice-test";
+import { findTestItem } from "../../content/tests";
 import { gradeAnswer, gradeTrueFalse } from "./grade";
 import type { TestSettings } from "./test-settings";
 
@@ -30,10 +24,10 @@ export type MockResults = Record<string, MockResult>;
 
 export type MockShape = { minutes: number; problems: number; tf: number; tfShare: number };
 
-export function mockShape(kind: MockKind, s: TestSettings): MockShape {
+export function mockShape(def: TestDef, kind: MockKind, s: TestSettings): MockShape {
   if (kind === "quick") {
-    const tf = s.tf > 0 ? QUICK_MOCK.tf : 0;
-    return { minutes: QUICK_MOCK.minutes, problems: QUICK_MOCK.problems, tf, tfShare: tf > 0 ? s.tfShare : 0 };
+    const tf = s.tf > 0 ? def.quick.tf : 0;
+    return { minutes: def.quick.minutes, problems: def.quick.problems, tf, tfShare: tf > 0 ? s.tfShare : 0 };
   }
   return { minutes: s.minutes, problems: s.problems, tf: s.tf, tfShare: s.tf > 0 ? s.tfShare : 0 };
 }
@@ -72,10 +66,10 @@ function pick<T>(list: readonly T[], rand: () => number): T {
  * the topics furthest below their share. With fewer problems than topics, topics are drawn at
  * random by weight (no repeats).
  */
-export function allocateProblems(n: number, rand: () => number, available: Record<string, number>): Record<TestTopicId, number> {
-  const weights = freeResponseWeights();
-  const topics = FREE_RESPONSE_TOPICS.filter((t) => (available[t] ?? 0) > 0);
-  const out = Object.fromEntries(FREE_RESPONSE_TOPICS.map((t) => [t, 0])) as Record<TestTopicId, number>;
+export function allocateProblems(def: TestDef, n: number, rand: () => number, available: Record<string, number>): Record<string, number> {
+  const weights = def.weights;
+  const topics = def.freeTopics.filter((t) => (available[t] ?? 0) > 0);
+  const out: Record<string, number> = Object.fromEntries(def.freeTopics.map((t) => [t, 0]));
   const capacity = topics.reduce((m, t) => m + available[t], 0);
   let left = Math.min(n, capacity);
   if (left >= topics.length) {
@@ -105,6 +99,7 @@ export function allocateProblems(n: number, rand: () => number, available: Recor
 }
 
 export type ComposeInput = {
+  def: TestDef;
   kind: MockKind;
   shape: MockShape;
   /** Problem ids the student met in earlier mocks (new ones are preferred). */
@@ -115,12 +110,12 @@ export type ComposeInput = {
 
 /** The questions for a new run: true/false first (the quick part), then the problems by topic. */
 export function composeMock(input: ComposeInput): string[] {
-  const items = input.items ?? TEST_ITEMS;
+  const items = input.items ?? input.def.items;
   const rand = rng(hashSeed(input.seed));
   const free = items.filter((i) => i.kind !== "tf");
   const available: Record<string, number> = {};
   for (const i of free) available[i.topic] = (available[i.topic] ?? 0) + 1;
-  const counts = allocateProblems(input.shape.problems, rand, available);
+  const counts = allocateProblems(input.def, input.shape.problems, rand, available);
   const chosen: string[] = [];
   const used = new Set<string>();
 
@@ -139,9 +134,9 @@ export function composeMock(input: ComposeInput): string[] {
     tfs.push(it.id);
   }
 
-  for (const topic of FREE_RESPONSE_TOPICS) {
+  for (const topic of input.def.freeTopics) {
     for (let k = 0; k < counts[topic]; k++) {
-      // About 3 in 10 problems come from the review sheet; the rest are the harder exam-style ones.
+      // About 3 in 10 problems are the instructor's own; the rest are the harder exam-style ones.
       const wantReview = rand() < 0.3;
       const inTopic = free.filter((i) => i.topic === topic);
       const preferred = inTopic.filter((i) => (wantReview ? i.kind === "review" : i.kind === "exam"));
@@ -161,8 +156,8 @@ export function composeMock(input: ComposeInput): string[] {
 
 /** Points per question, out of 100 for the whole run. */
 export function pointsFor(itemIds: readonly string[], shape: MockShape): Record<string, number> {
-  const tfIds = itemIds.filter((id) => testItem(id)?.kind === "tf");
-  const freeIds = itemIds.filter((id) => testItem(id)?.kind !== "tf");
+  const tfIds = itemIds.filter((id) => findTestItem(id)?.kind === "tf");
+  const freeIds = itemIds.filter((id) => findTestItem(id)?.kind !== "tf");
   const tfShare = tfIds.length > 0 ? shape.tfShare : 0;
   const freeShare = freeIds.length > 0 ? 100 - tfShare : 0;
   const out: Record<string, number> = {};
@@ -181,7 +176,7 @@ export function creditOf(v: MockVerdict): number {
 export function gradeRun(itemIds: readonly string[], answers: MockAnswers): MockResults {
   const out: MockResults = {};
   for (const id of itemIds) {
-    const item = testItem(id);
+    const item = findTestItem(id);
     const a = answers[id] ?? {};
     if (item?.kind === "tf" && item.key) {
       const v = gradeTrueFalse(a.tf, item.key);
@@ -236,5 +231,5 @@ export function scoreRun(itemIds: readonly string[], results: MockResults, shape
 
 /** A self-check mark the student may set on a free-response question after submitting. */
 export function canSelfMark(id: string, v: unknown): v is "right" | "partly" | "wrong" {
-  return testItem(id)?.kind !== "tf" && (v === "right" || v === "partly" || v === "wrong");
+  return findTestItem(id)?.kind !== "tf" && (v === "right" || v === "partly" || v === "wrong");
 }

@@ -5,7 +5,7 @@ import { FinalExamSettingsForm, SettingsForm, TestSettingsForm } from "@/compone
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { getDb } from "@/db/client";
 import { requireAdmin } from "@/lib/auth";
-import { getTestSettings } from "@/server/exam4-test";
+import { getTestSettings } from "@/server/practice-test";
 import { getSettings } from "@/server/settings";
 import { PageTransition } from "@/components/PageTransition";
 
@@ -17,7 +17,7 @@ export default async function AdminSettingsPage({ searchParams }: Props) {
   await requireAdmin();
   const sp = await searchParams;
   const db = await getDb();
-  const [settings, test] = await Promise.all([getSettings(db), getTestSettings(db)]);
+  const [settings, test, finalTest] = await Promise.all([getSettings(db), getTestSettings(db, "exam4"), getTestSettings(db, "final")]);
   return (
     <PageTransition>
       <div className="page page-narrow">
@@ -52,7 +52,7 @@ export default async function AdminSettingsPage({ searchParams }: Props) {
               The review sheet, exam-style problems, true/false, walk-throughs, mock exams and the score predictor (/exam-4-test). The format below
               sets the full mock exam and the predictor&apos;s time and points.
             </p>
-            <TestSettingsForm value={test} />
+            <TestSettingsForm prep="exam4" name="Exam 4 Test" value={test} />
           </section>
           <section className="card" aria-labelledby="final-title">
             <h2 id="final-title" className="card-title">
@@ -62,6 +62,17 @@ export default async function AdminSettingsPage({ searchParams }: Props) {
               The Final Exam pages (/final-exam) count down to this date and time. Students can still set their own date for a make-up.
             </p>
             <FinalExamSettingsForm name={settings.final.name} date={settings.final.date} time={settings.final.time} />
+          </section>
+          <section className="card" aria-labelledby="final-test-title">
+            <h2 id="final-test-title" className="card-title">
+              Final Exam Test
+            </h2>
+            <p className="small text-2" style={{ marginBottom: 12 }}>
+              The Final&apos;s practice test (/final-exam/test): the Exam 1 and Exam 4 review problems, exam-style problems on all four chapters,
+              true/false, walk-throughs, mock exams and the score predictor. The format below sets its full mock exam and the predictor&apos;s time
+              and points.
+            </p>
+            <TestSettingsForm prep="final" name="Final Exam Test" value={finalTest} />
           </section>
           <section className="card" aria-labelledby="export-title">
             <h2 id="export-title" className="card-title">

@@ -1,8 +1,9 @@
 /**
- * The Exam 4 score predictor ("for fun", but honest about its uncertainty). Pure: the server turns
- * attempts and mock runs into Evidence, and this estimates a likely score range.
+ * The score predictor of a practice test (Exam 4, the Final Exam): "for fun", but honest about its
+ * uncertainty. Pure: the server turns attempts and mock runs into Evidence, and this estimates a
+ * likely score range for the test's exam.
  *
- * Model, per topic (T1–T7 free response, T8 true/false):
+ * Model, per topic (the test's free-response topics, and its true/false topic):
  *  - The belief is "the chance of fully solving an exam-level problem on this topic": Beta(α, β).
  *  - The prior comes from the student's earlier exam scores (or a typical 68%). A score already
  *    includes partial credit and true/false guessing, so it is turned into that chance by inverting
@@ -19,11 +20,11 @@
  *    (sleep, stress) nudges the result a little.
  * Every constant is in PREDICTOR so it can be retuned in one place.
  */
-import { FREE_RESPONSE_TOPICS, TEST_TOPICS, freeResponseWeights, type TestTopicId } from "../../content/exam-4-test";
+import type { TestDef } from "../../content/practice-test";
 import { allocateProblems, hashSeed, rng } from "./mock";
 
 export type TestProfile = {
-  /** Exam 1, 2 and 3 scores in percent (null where not entered). */
+  /** Earlier exams' scores in percent, Exam 1 first (null where not entered). */
   pastScores?: Array<number | null>;
   /** Hours of sleep the night before the exam. */
   sleepHours?: number | null;
@@ -38,8 +39,8 @@ export const PREDICTOR = {
   priorStrength: 3,
   /** The prior's skill stays inside this range whatever the past scores say. */
   priorRange: [0.05, 0.97] as const,
-  /** Later exams say more about now: weights for Exam 1, 2, 3. */
-  pastExamWeights: [1, 1.5, 2],
+  /** Later exams say more about now: weights for Exam 1, 2, 3, 4. */
+  pastExamWeights: [1, 1.5, 2, 2.5],
   rating: { got_it: 0.9, shaky: 0.5, lost: 0.1 } as const,
   hintPenalty: 0.15,
   hintPenaltyMax: 0.3,
@@ -69,7 +70,7 @@ export const PREDICTOR = {
 export type EvidenceLevel = "exam" | "review" | "tf" | "regular";
 
 export type Evidence = {
-  topic: TestTopicId;
+  topic: string;
   /** 0–1: how well it went. */
   score: number;
   level: EvidenceLevel;
@@ -91,7 +92,7 @@ export function practiceScore(r: { rating: PracticeRating; hintsShown: number; a
 }
 
 export type TopicEstimate = {
-  topic: TestTopicId;
+  topic: string;
   /** Expected chance of getting a problem on this topic right (after the professor adjustment). */
   mastery: number;
   /** Total evidence weight behind it (0 = only the prior). */
@@ -110,7 +111,7 @@ export type Prediction = {
   grade: string;
   byTopic: TopicEstimate[];
   /** Points gained if the topic reached 90% mastery, biggest first (only topics with a gain). */
-  gains: Array<{ topic: TestTopicId; points: number }>;
+  gains: Array<{ topic: string; points: number }>;
   pace: { secondsPerProblem: number | null; budgetSeconds: number; finish: number };
   /** Points added or taken off by the night-before check-in. */
   checkIn: number;
@@ -121,6 +122,7 @@ export type Prediction = {
 };
 
 export type PredictorInput = {
+  def: TestDef;
   evidence: Evidence[];
   profile: TestProfile;
   exam: { minutes: number; problems: number; tf: number; tfShare: number };
@@ -176,9 +178,9 @@ function examLevelScore(e: Evidence): number {
   return e.level === "review" || e.level === "regular" ? Math.max(0, s - PREDICTOR.professorPenalty) : s;
 }
 
-function beliefs(evidence: readonly Evidence[], priorSkill: number): Record<TestTopicId, Belief> {
-  const out = {} as Record<TestTopicId, Belief>;
-  for (const t of TEST_TOPICS) {
+function beliefs(def: TestDef, evidence: readonly Evidence[], priorSkill: number): Record<string, Belief> {
+  const out: Record<string, Belief> = {};
+  for (const t of def.topics) {
     out[t.id] = { alpha: priorSkill * PREDICTOR.priorStrength, beta: (1 - priorSkill) * PREDICTOR.priorStrength, total: 0 };
   }
   for (const e of evidence) {
@@ -194,32 +196,29 @@ function beliefs(evidence: readonly Evidence[], priorSkill: number): Record<Test
 }
 
 /**
- * How many of the exam's problems each topic is likely to get (whole problems, by the review
- * sheet's weights; every topic once when there is room). Seeded, so it is the same every time.
+ * How many of the exam's problems each topic is likely to get (whole problems, by the test's
+ * weights; every topic once when there is room). Seeded, so it is the same every time.
  */
-export function examLayout(exam: PredictorInput["exam"]): Record<TestTopicId, number> {
-  const unlimited = Object.fromEntries(FREE_RESPONSE_TOPICS.map((t) => [t, exam.problems]));
-  return allocateProblems(exam.problems, rng(hashSeed("exam-layout")), unlimited);
+export function examLayout(def: TestDef, exam: PredictorInput["exam"]): Record<string, number> {
+  const unlimited = Object.fromEntries(def.freeTopics.map((t) => [t, exam.problems]));
+  return allocateProblems(def, exam.problems, rng(hashSeed("exam-layout")), unlimited);
 }
 
 /** Points each topic is worth on a 100-point exam: equal points per problem, plus the true/false share. */
-export function topicPoints(exam: PredictorInput["exam"], counts = examLayout(exam)): Record<TestTopicId, number> {
+export function topicPoints(def: TestDef, exam: PredictorInput["exam"], counts = examLayout(def, exam)): Record<string, number> {
   const tfShare = exam.tf > 0 ? exam.tfShare : 0;
   const per = exam.problems > 0 ? (100 - tfShare) / exam.problems : 0;
-  const out = {} as Record<TestTopicId, number>;
-  for (const t of FREE_RESPONSE_TOPICS) out[t] = (counts[t] ?? 0) * per;
-  out.T8 = exam.problems > 0 ? tfShare : exam.tf > 0 ? 100 : 0;
+  const out: Record<string, number> = {};
+  for (const t of def.freeTopics) out[t] = (counts[t] ?? 0) * per;
+  out[def.tfTopic] = exam.problems > 0 ? tfShare : exam.tf > 0 ? 100 : 0;
   return out;
 }
 
-/** Each free-response topic's share of the review sheet, for topics the layout leaves out (shown, not scored). */
-export const SHEET_SHARE = freeResponseWeights();
-
 /** Pace: the median clean solving time against the time per problem on the exam. */
-function pace(evidence: readonly Evidence[], exam: PredictorInput["exam"]) {
+function pace(def: TestDef, evidence: readonly Evidence[], exam: PredictorInput["exam"]) {
   const budgetSeconds = Math.max(60, (exam.minutes * 60 - exam.tf * PREDICTOR.tfSeconds) / Math.max(1, exam.problems));
   const times = evidence
-    .filter((e) => e.topic !== "T8" && typeof e.seconds === "number" && e.seconds! > 20)
+    .filter((e) => e.topic !== def.tfTopic && typeof e.seconds === "number" && e.seconds! > 20)
     .map((e) => e.seconds!)
     .sort((a, b) => a - b);
   if (times.length < PREDICTOR.minPaceSamples) return { secondsPerProblem: null, budgetSeconds, finish: 1 };
@@ -228,14 +227,14 @@ function pace(evidence: readonly Evidence[], exam: PredictorInput["exam"]) {
   return { secondsPerProblem: Math.round(median), budgetSeconds: Math.round(budgetSeconds), finish: clamp(budgetSeconds / median, 0, 1) };
 }
 
-function itemExpectation(topic: TestTopicId, p: number, finish: number): number {
-  if (topic === "T8") return p + (1 - p) * PREDICTOR.tfGuess;
+function itemExpectation(def: TestDef, topic: string, p: number, finish: number): number {
+  if (topic === def.tfTopic) return p + (1 - p) * PREDICTOR.tfGuess;
   return finish * (p + (1 - p) * PREDICTOR.partialCredit);
 }
 
-function expectedScore(mastery: Record<TestTopicId, number>, points: Record<TestTopicId, number>, finish: number): number {
+function expectedScore(def: TestDef, mastery: Record<string, number>, points: Record<string, number>, finish: number): number {
   let s = 0;
-  for (const t of TEST_TOPICS) s += points[t.id] * itemExpectation(t.id, mastery[t.id], finish);
+  for (const t of def.topics) s += (points[t.id] ?? 0) * itemExpectation(def, t.id, mastery[t.id], finish);
   return s;
 }
 
@@ -288,32 +287,33 @@ export function letterGrade(score: number): string {
 }
 
 export function predict(input: PredictorInput): Prediction {
+  const { def } = input;
   const prior = priorFromProfile(input.profile);
-  const b = beliefs(input.evidence, skillFromScore(prior.score, input.exam));
-  const counts = examLayout(input.exam);
-  const points = topicPoints(input.exam, counts);
-  const p = pace(input.evidence, input.exam);
+  const b = beliefs(def, input.evidence, skillFromScore(prior.score, input.exam));
+  const counts = examLayout(def, input.exam);
+  const points = topicPoints(def, input.exam, counts);
+  const p = pace(def, input.evidence, input.exam);
   const checkIn = checkInPoints(input.profile);
 
-  const mastery = {} as Record<TestTopicId, number>;
+  const mastery: Record<string, number> = {};
   const byTopic: TopicEstimate[] = [];
-  for (const t of TEST_TOPICS) {
+  for (const t of def.topics) {
     const bt = b[t.id];
     const m = clamp(bt.alpha / (bt.alpha + bt.beta), 0.01, 0.99);
     mastery[t.id] = m;
     const status: TopicEstimate["status"] = bt.total < 0.5 ? "untested" : m >= 0.75 ? "solid" : m >= 0.5 ? "shaky" : "weak";
-    byTopic.push({ topic: t.id, mastery: m, evidence: Math.round(bt.total * 10) / 10, points: points[t.id], status });
+    byTopic.push({ topic: t.id, mastery: m, evidence: Math.round(bt.total * 10) / 10, points: points[t.id] ?? 0, status });
   }
 
-  const expected = clamp(expectedScore(mastery, points, p.finish) + checkIn, 0, 100);
+  const expected = clamp(expectedScore(def, mastery, points, p.finish) + checkIn, 0, 100);
 
   // Simulated exams: draw each topic's skill from its belief, then each question.
   const rand = rng(hashSeed(input.seed));
   const scores: number[] = [];
   for (let s = 0; s < PREDICTOR.simulations; s++) {
     let total = 0;
-    for (const t of FREE_RESPONSE_TOPICS) {
-      if (counts[t] === 0) continue;
+    for (const t of def.freeTopics) {
+      if (!counts[t]) continue;
       const bt = b[t];
       const skill = betaSample(bt.alpha, bt.beta, rand);
       const per = points[t] / counts[t];
@@ -323,21 +323,22 @@ export function predict(input: PredictorInput): Prediction {
         total += per * earned;
       }
     }
-    if (input.exam.tf > 0 && points.T8 > 0) {
-      const bt = b.T8;
+    const tfPoints = points[def.tfTopic] ?? 0;
+    if (input.exam.tf > 0 && tfPoints > 0) {
+      const bt = b[def.tfTopic];
       const skill = clamp(betaSample(bt.alpha, bt.beta, rand), 0, 1);
       let right = 0;
       for (let k = 0; k < input.exam.tf; k++) if (rand() < skill || rand() < PREDICTOR.tfGuess) right++;
-      total += (points.T8 * right) / input.exam.tf;
+      total += (tfPoints * right) / input.exam.tf;
     }
     scores.push(clamp(total + checkIn, 0, 100));
   }
   scores.sort((x, y) => x - y);
   const median = percentile(scores, 0.5);
 
-  const gains = TEST_TOPICS.map((t) => {
+  const gains = def.topics.map((t) => {
     const better = { ...mastery, [t.id]: Math.max(mastery[t.id], 0.9) };
-    return { topic: t.id, points: Math.round((expectedScore(better, points, p.finish) - expectedScore(mastery, points, p.finish)) * 10) / 10 };
+    return { topic: t.id, points: Math.round((expectedScore(def, better, points, p.finish) - expectedScore(def, mastery, points, p.finish)) * 10) / 10 };
   })
     .filter((g) => g.points >= 0.1)
     .sort((x, y) => y.points - x.points);

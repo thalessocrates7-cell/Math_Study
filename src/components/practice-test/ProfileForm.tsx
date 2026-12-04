@@ -2,14 +2,28 @@
 
 import { CircleExclamationPoint } from "lucide-react";
 import { useActionState } from "react";
-import { type ProfileState, saveProfileAction } from "@/app/actions/exam4";
+import { type ProfileState, saveProfileAction } from "@/app/actions/practice-test";
 
-/** The predictor's own inputs: earlier exam scores, and (the night before) sleep and stress. */
-export function ProfileForm({ past, sleep, stress }: { past: Array<number | null>; sleep: number | null; stress: number | null }) {
+/** The predictor's own inputs: earlier exam scores (one box per earlier exam), and (the night before) sleep and stress. */
+export function ProfileForm({
+  prep,
+  exam,
+  past,
+  sleep,
+  stress,
+}: {
+  prep: "exam4" | "final";
+  /** The exam predicted, mid-sentence ("Exam 4", "the Final Exam"). */
+  exam: string;
+  past: Array<number | null>;
+  sleep: number | null;
+  stress: number | null;
+}) {
   const [state, action, pending] = useActionState<ProfileState, FormData>(saveProfileAction, {});
   const value = (v: number | null | undefined) => (typeof v === "number" ? String(v) : "");
   return (
     <form action={action} className="stack profile-form">
+      <input type="hidden" name="prep" value={prep} />
       {state.error ? (
         <div className="alert alert-error" role="alert">
           <CircleExclamationPoint size={18} aria-hidden="true" />
@@ -18,9 +32,9 @@ export function ProfileForm({ past, sleep, stress }: { past: Array<number | null
       ) : null}
       <fieldset className="stack-sm">
         <legend className="label">Your earlier exam scores (%)</legend>
-        <p className="field-hint">The best clue to how Exam 4 goes. Leave a box empty to skip it.</p>
+        <p className="field-hint">The best clue to how {exam} goes. Leave a box empty to skip it.</p>
         <div className="profile-row">
-          {[1, 2, 3].map((n) => (
+          {past.map((_, i) => i + 1).map((n) => (
             <div className="field" key={n}>
               <label className="small" htmlFor={`exam${n}`}>
                 Exam {n}

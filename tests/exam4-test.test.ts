@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   ALL_PROBLEMS,
+  EXAM4_TEST as E4,
   SECTIONS,
   TEST_ITEMS,
   TEST_PROBLEMS,
@@ -19,7 +20,7 @@ import {
 } from "../content/index";
 import { createPgliteDb, type DB } from "../src/db/client";
 import { mockRuns, problems, reviewItems, sections } from "../src/db/schema";
-import { contextFromToken, contextToken, itemLabel, nextInTest, parseTestContext, testHref, walkHref } from "../src/lib/exam4-test";
+import { contextFromToken, contextToken, itemLabel, nextInTest, parseTestContext, testHref, walkHref } from "../src/lib/practice-test";
 import { evaluate, parseExpr } from "../src/lib/math-expr";
 import { composeMock, gradeRun, mockShape, pointsFor, scoreRun } from "../src/lib/mock";
 import { resolveTestSettings, validateTestSettings } from "../src/lib/test-settings";
@@ -36,7 +37,7 @@ import {
   saveMockAnswer,
   saveTestSettings,
   startMock,
-} from "../src/server/exam4-test";
+} from "../src/server/practice-test";
 import { loadStudentModel } from "../src/server/model";
 import { openAttempt, rateAttempt } from "../src/server/practice";
 import { findOrCreateStudent } from "../src/server/students";
@@ -176,58 +177,58 @@ describe("the Exam 4 Test's content", () => {
 
 describe("test navigation", () => {
   it("reads where a practice page was opened from, and refuses what doesn't fit", () => {
-    expect(parseTestContext("4.10-501", { x: "1" })).toEqual({ kind: "test", itemId: "4.10-501" });
-    expect(parseTestContext("T5-p14", {})).toEqual({ kind: "test", itemId: "T5-p14" });
-    expect(parseTestContext("4.10-501", {})).toBeNull(); // the Study Plan's own visit
-    expect(parseTestContext("4.10-470", { x: "1" })).toBeNull(); // not on the test
-    expect(parseTestContext("T5-p14", { item: "abc" })).toBeNull(); // a Review Queue visit
+    expect(parseTestContext(E4, "4.10-501", { x: "1" })).toEqual({ prep: "exam4", kind: "test", itemId: "4.10-501" });
+    expect(parseTestContext(E4, "T5-p14", {})).toEqual({ prep: "exam4", kind: "test", itemId: "T5-p14" });
+    expect(parseTestContext(E4, "4.10-501", {})).toBeNull(); // the Study Plan's own visit
+    expect(parseTestContext(E4, "4.10-470", { x: "1" })).toBeNull(); // not on the test
+    expect(parseTestContext(E4, "T5-p14", { item: "abc" })).toBeNull(); // a Review Queue visit
     const first = testItem("T5-p14")!.walk[0];
-    expect(parseTestContext(first, { w: "T5-p14", k: "0" })).toEqual({ kind: "walk", itemId: "T5-p14", step: 0 });
-    expect(parseTestContext(first, { w: "T5-p14", k: "1" })).toBeNull(); // wrong step
-    expect(parseTestContext("5.1-2", { w: "T5-p14", k: "0" })).toBeNull(); // not on its walk-through
-    expect(contextFromToken(first, contextToken({ kind: "walk", itemId: "T5-p14", step: 0 }))).toEqual({ kind: "walk", itemId: "T5-p14", step: 0 });
+    expect(parseTestContext(E4, first, { w: "T5-p14", k: "0" })).toEqual({ prep: "exam4", kind: "walk", itemId: "T5-p14", step: 0 });
+    expect(parseTestContext(E4, first, { w: "T5-p14", k: "1" })).toBeNull(); // wrong step
+    expect(parseTestContext(E4, "5.1-2", { w: "T5-p14", k: "0" })).toBeNull(); // not on its walk-through
+    expect(contextFromToken(first, contextToken({ prep: "exam4", kind: "walk", itemId: "T5-p14", step: 0 }))).toEqual({ prep: "exam4", kind: "walk", itemId: "T5-p14", step: 0 });
     expect(contextFromToken("T5-p14", "w:../x:0")).toBeNull();
   });
 
   it("goes to the walk-through after Lost, through its steps, then back", () => {
     const item = testItem("T6-p17")!;
-    expect(nextInTest({ kind: "test", itemId: item.id }, "lost").href).toBe(walkHref(item.id, 0));
-    expect(nextInTest({ kind: "walk", itemId: item.id, step: 0 }, "got_it").href).toBe(walkHref(item.id, 1));
+    expect(nextInTest(E4, { prep: "exam4", kind: "test", itemId: item.id }, "lost").href).toBe(walkHref(E4, item.id, 0));
+    expect(nextInTest(E4, { prep: "exam4", kind: "walk", itemId: item.id, step: 0 }, "got_it").href).toBe(walkHref(E4, item.id, 1));
     const last = item.walk.length - 1;
-    expect(nextInTest({ kind: "walk", itemId: item.id, step: last }, "lost")).toEqual({ href: testHref(item.id), label: `Back to ${itemLabel(item)}` });
+    expect(nextInTest(E4, { prep: "exam4", kind: "walk", itemId: item.id, step: last }, "lost")).toEqual({ href: testHref(E4, item.id), label: `Back to ${itemLabel(item)}` });
     // Got it moves on through the topic; the topic's last item goes back to the test page.
-    expect(nextInTest({ kind: "test", itemId: "T6-p17" }, "got_it").href).toBe(testHref("T6-p18"));
-    expect(nextInTest({ kind: "test", itemId: "T6-v7" }, "got_it").href).toBe("/exam-4-test#topic-T6");
+    expect(nextInTest(E4, { prep: "exam4", kind: "test", itemId: "T6-p17" }, "got_it").href).toBe(testHref(E4, "T6-p18"));
+    expect(nextInTest(E4, { prep: "exam4", kind: "test", itemId: "T6-v7" }, "got_it").href).toBe("/exam-4-test#topic-T6");
   });
 });
 
 describe("mock exams (pure)", () => {
-  const settings = resolveTestSettings({});
+  const settings = resolveTestSettings({}, E4.defaults);
 
   it("draws the full format: every topic, true/false first, no repeats, new problems first", () => {
-    const shape = mockShape("full", settings);
-    const ids = composeMock({ kind: "full", shape, seen: new Set(), seed: "a" });
+    const shape = mockShape(E4, "full", settings);
+    const ids = composeMock({ def: E4, kind: "full", shape, seen: new Set(), seed: "a" });
     expect(ids).toHaveLength(settings.problems + settings.tf);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.slice(0, settings.tf).every((id) => testItem(id)?.kind === "tf")).toBe(true);
     const topics = new Set(ids.slice(settings.tf).map((id) => testItem(id)!.topic));
     expect([...topics].sort()).toEqual(["T1", "T2", "T3", "T4", "T5", "T6", "T7"]);
     // A second mock avoids the first one's problems while it can.
-    const again = composeMock({ kind: "full", shape, seen: new Set(ids), seed: "b" });
+    const again = composeMock({ def: E4, kind: "full", shape, seen: new Set(ids), seed: "b" });
     expect(again.filter((id) => ids.includes(id)).length).toBeLessThan(4);
   });
 
   it("makes a quick mock of 3 problems and 3 true/false", () => {
-    const shape = mockShape("quick", settings);
+    const shape = mockShape(E4, "quick", settings);
     expect(shape).toMatchObject({ minutes: 30, problems: 3, tf: 3 });
-    const ids = composeMock({ kind: "quick", shape, seen: new Set(), seed: "q" });
+    const ids = composeMock({ def: E4, kind: "quick", shape, seen: new Set(), seed: "q" });
     expect(ids).toHaveLength(6);
     expect(new Set(ids.slice(3).map((id) => testItem(id)!.topic)).size).toBe(3);
   });
 
   it("splits 100 points: true/false share, then the problems equally", () => {
-    const shape = mockShape("full", settings);
-    const ids = composeMock({ kind: "full", shape, seen: new Set(), seed: "p" });
+    const shape = mockShape(E4, "full", settings);
+    const ids = composeMock({ def: E4, kind: "full", shape, seen: new Set(), seed: "p" });
     const pts = pointsFor(ids, shape);
     expect(Object.values(pts).reduce((m, p) => m + p, 0)).toBeCloseTo(100, 9);
     expect(pts[ids[0]]).toBeCloseTo(15 / 8, 9);
@@ -259,7 +260,7 @@ describe("mock exams (pure)", () => {
     expect(validateTestSettings({ minutes: 120, problems: 10, tf: 8, tfShare: 15 })).toBeNull();
     expect(validateTestSettings({ minutes: 5, problems: 10, tf: 8, tfShare: 15 })).toMatch(/length/);
     expect(validateTestSettings({ minutes: 120, problems: 10, tf: 0, tfShare: 15 })).toMatch(/share must be 0/);
-    expect(resolveTestSettings({ minutes: 9999, tf: 0 })).toMatchObject({ minutes: 120, tf: 0, tfShare: 0, enabled: true });
+    expect(resolveTestSettings({ minutes: 9999, tf: 0 }, E4.defaults)).toMatchObject({ minutes: 120, tf: 0, tfShare: 0, enabled: true });
   });
 });
 
@@ -279,14 +280,14 @@ beforeAll(async () => {
 
 describe("the Exam 4 Test in the database", () => {
   it("seeds its sections inside Integration Review as kind test, with the instructor's problems marked", async () => {
-    const rows = await db.select().from(sections).where(eq(sections.kind, "test"));
+    const rows = await db.select().from(sections).where(and(eq(sections.kind, "test"), eq(sections.preparation, "exam4")));
     expect(rows.map((r) => r.id).sort()).toEqual(["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"]);
     expect(rows.every((r) => r.preparation === "exam4")).toBe(true);
     const [p] = await db.select().from(problems).where(eq(problems.id, "T5-p14"));
     expect(p.source).toBe("professor");
     const [v] = await db.select().from(problems).where(eq(problems.id, "T5-v1"));
     expect(v.source).toBe("original");
-    expect((await getTestSettings(db)).enabled).toBe(true);
+    expect((await getTestSettings(db, "exam4")).enabled).toBe(true);
   });
 
   it("keeps the test's own sections out of the adaptive planner", async () => {
@@ -299,9 +300,9 @@ describe("the Exam 4 Test in the database", () => {
 
   it("opens the walk-through after a Lost on a test item, instead of a random easier problem", async () => {
     const { student } = await findOrCreateStudent(db, "Walk", "Through");
-    const ctx = parseTestContext("T6-p17", {});
+    const ctx = parseTestContext(E4, "T6-p17", {});
     const out = await rate(student.id, "T6-p17", "lost", ctx);
-    expect(out.nextHref).toBe(walkHref("T6-p17", 0));
+    expect(out.nextHref).toBe(walkHref(E4, "T6-p17", 0));
     const pending = await db.select().from(reviewItems).where(and(eq(reviewItems.studentId, student.id), eq(reviewItems.status, "pending")));
     // The problem itself comes back tomorrow; no "easier" follow-up is added (the walk-through is that).
     expect(pending.map((r) => [r.problemId, r.reason])).toEqual([["T6-p17", "lost"]]);
@@ -310,18 +311,18 @@ describe("the Exam 4 Test in the database", () => {
     const item = testItem("T6-p17")!;
     let href = out.nextHref;
     for (let k = 0; k < item.walk.length; k++) {
-      const step = parseTestContext(item.walk[k], { w: item.id, k: String(k) });
+      const step = parseTestContext(E4, item.walk[k], { w: item.id, k: String(k) });
       expect(step).not.toBeNull();
       const r = await rate(student.id, item.walk[k], "got_it", step);
       href = r.nextHref;
     }
-    expect(href).toBe(testHref(item.id));
+    expect(href).toBe(testHref(E4, item.id));
   });
 
   it("moves through the test after Got it, and leaves an existing problem's other uses alone", async () => {
     const { student } = await findOrCreateStudent(db, "Next", "Item");
-    const out = await rate(student.id, "4.10-501", "got_it", parseTestContext("4.10-501", { x: "1" }));
-    expect(out.nextHref).toBe(testHref("T1-v1"));
+    const out = await rate(student.id, "4.10-501", "got_it", parseTestContext(E4, "4.10-501", { x: "1" }));
+    expect(out.nextHref).toBe(testHref(E4, "T1-v1"));
     // Opened from the Study Plan (no test context), the same problem keeps the Study Plan's flow.
     const plain = await rate(student.id, "4.10-499", "got_it", null);
     expect(plain.nextHref).toMatch(/^\/practice\/4\.10-|^\/plan/);
@@ -329,8 +330,8 @@ describe("the Exam 4 Test in the database", () => {
 
   it("reports progress per topic and picks the next best problem", async () => {
     const { student } = await findOrCreateStudent(db, "Over", "View");
-    await rate(student.id, "T5-p14", "lost", parseTestContext("T5-p14", {}));
-    const o = await loadTestOverview(db, student.id);
+    await rate(student.id, "T5-p14", "lost", parseTestContext(E4, "T5-p14", {}));
+    const o = await loadTestOverview(db, E4, student.id);
     expect(o.rows).toHaveLength(TEST_ITEMS.length);
     expect(o.byTopic.T5).toMatchObject({ done: 1, weak: 1 });
     const next = pickNextBest(o.rows, ["T5", "T1"]);
@@ -342,10 +343,10 @@ describe("the Exam 4 Test in the database", () => {
 
   it("runs a mock: one at a time, saves until the deadline, grades, takes self-marks, feeds the predictor", async () => {
     const { student } = await findOrCreateStudent(db, "Mock", "Exam");
-    const run = await startMock(db, student.id, "quick", NOW);
+    const run = await startMock(db, E4, student.id, "quick", NOW);
     expect(run.itemIds).toHaveLength(6);
-    expect((await startMock(db, student.id, "full", NOW)).id).toBe(run.id); // still running: same run
-    expect((await openMock(db, student.id, NOW))?.id).toBe(run.id);
+    expect((await startMock(db, E4, student.id, "full", NOW)).id).toBe(run.id); // still running: same run
+    expect((await openMock(db, "exam4", student.id, NOW))?.id).toBe(run.id);
 
     const tf = run.itemIds[0];
     const truth = (testItem(tf)!.key as { truth: boolean }).truth;
@@ -360,7 +361,7 @@ describe("the Exam 4 Test in the database", () => {
     expect(done?.submittedAt?.getTime()).toBe(run.deadline.getTime());
     expect(done?.results?.[tf].verdict).toBe("right");
     expect(done?.results?.[run.itemIds[1]].verdict).toBe("blank");
-    expect(await openMock(db, student.id, late)).toBeNull();
+    expect(await openMock(db, "exam4", student.id, late)).toBeNull();
 
     const marked = await markMockAnswer(db, student.id, run.id, free, "partly");
     expect(marked?.results?.[free]).toEqual({ verdict: "partly", auto: false });
@@ -369,9 +370,9 @@ describe("the Exam 4 Test in the database", () => {
     const tfMark = await markMockAnswer(db, student.id, run.id, tf, "wrong");
     expect(tfMark?.results?.[tf].verdict).toBe("right");
 
-    const evidence = await loadEvidence(db, student.id, late);
+    const evidence = await loadEvidence(db, E4, student.id, late);
     expect(evidence.filter((e) => e.source === "mock").length).toBeGreaterThanOrEqual(6);
-    const p = await predictionFor(db, { id: student.id, testProfile: {} }, late);
+    const p = await predictionFor(db, E4, { id: student.id, testProfile: {} }, late);
     expect(p.evidenceCount).toBe(evidence.length);
     const [row] = await db.select().from(mockRuns).where(eq(mockRuns.id, run.id));
     expect(row.kind).toBe("quick");
@@ -381,9 +382,9 @@ describe("the Exam 4 Test in the database", () => {
     expect(parseProfile({ past: ["82", "", "91%"], sleep: "7.5", stress: "2" })).toMatchObject({ pastScores: [82, null, 91], sleepHours: 7.5, stress: 2 });
     expect(parseProfile({ past: ["200"], sleep: "", stress: "" })).toEqual({ error: expect.stringMatching(/0 to 110/) });
     expect(parseProfile({ past: [], sleep: "", stress: "9" })).toEqual({ error: expect.stringMatching(/1 to 5/) });
-    await saveTestSettings(db, { ...resolveTestSettings({}), enabled: false });
-    expect((await getTestSettings(db)).enabled).toBe(false);
-    await saveTestSettings(db, { ...resolveTestSettings({}), enabled: true, minutes: 100 });
-    expect(await getTestSettings(db)).toMatchObject({ enabled: true, minutes: 100 });
+    await saveTestSettings(db, "exam4", { ...resolveTestSettings({}, E4.defaults), enabled: false });
+    expect((await getTestSettings(db, "exam4")).enabled).toBe(false);
+    await saveTestSettings(db, "exam4", { ...resolveTestSettings({}, E4.defaults), enabled: true, minutes: 100 });
+    expect(await getTestSettings(db, "exam4")).toMatchObject({ enabled: true, minutes: 100 });
   });
 });

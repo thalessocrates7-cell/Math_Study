@@ -36,9 +36,22 @@ export {
   type AnswerKey,
   type TestItem,
   type TestItemKind,
-  type TestTopic,
   type TestTopicId,
 } from "./exam-4-test";
+export {
+  EXAM4_TO_FINAL,
+  FINAL_FREE_TOPICS,
+  FINAL_TEST,
+  FINAL_TEST_ITEMS,
+  FINAL_TEST_SECTIONS,
+  FINAL_TEST_TOPICS,
+  FINAL_WEIGHTS,
+  finalTopicOfRegular,
+  type FinalTopicId,
+} from "./final-test";
+export { EXAM4_TEST } from "./exam-4-test";
+export { type TestDef, type TestFormat, type TestPrep, type TestTopic } from "./practice-test";
+export { ALL_TESTS, findTestItem, isTestProblemId, itemOn, testFor, testOfItem, TESTS } from "./tests";
 export * from "./types";
 
 /** Integration Review problems (4.10, 5.1–5.7). */

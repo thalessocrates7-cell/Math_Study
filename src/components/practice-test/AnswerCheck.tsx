@@ -2,7 +2,7 @@
 
 import { Check, CircleHelp, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import type { AnswerKey } from "@content/exam-4-test";
+import type { AnswerKey } from "@content/practice-test";
 import { gradeAnswer, previewTex, type GradeResult } from "@/lib/grade";
 
 type KatexLike = { renderToString: (tex: string, opts: Record<string, unknown>) => string };
@@ -28,7 +28,7 @@ const EXAMPLES: Record<Exclude<AnswerKey["type"], "tf">, string> = {
 };
 
 /**
- * "Check my answer" on an Exam 4 Test problem: type the final answer and see right away whether
+ * "Check my answer" on a practice-test problem: type the final answer and see right away whether
  * it matches. It doesn't rate the problem; the student still rates it below.
  */
 export function AnswerCheck({ answerKey, problemId }: { answerKey: Exclude<AnswerKey, { type: "tf" }>; problemId: string }) {

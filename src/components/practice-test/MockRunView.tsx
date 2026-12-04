@@ -1,19 +1,21 @@
 import { ArrowRight, Check, CircleHelp, Minus, Route, X } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { testItem, type AnswerKey } from "@content/exam-4-test";
-import { markMockAction } from "@/app/actions/exam4";
+import type { AnswerKey, TestDef } from "@content/practice-test";
+import { findTestItem, testFor } from "@content/tests";
+import { markMockAction } from "@/app/actions/practice-test";
 import { PageTransition } from "@/components/PageTransition";
 import { getDb } from "@/db/client";
 import type { MockRun, Problem } from "@/db/schema";
 import { requireStudent } from "@/lib/auth";
-import { itemLabel, MOCK_BASE, TEST_BASE, testHref, topicShort, walkHref } from "@/lib/exam4-test";
+import { itemLabel, mockBase, testHref, topicShort, walkHref } from "@/lib/practice-test";
+import type { Prep } from "@/lib/prep";
 import { previewTex } from "@/lib/grade";
 import { UUID_RE } from "@/lib/ids";
 import { mockShape, pointsFor, scoreRun, type MockVerdict } from "@/lib/mock";
 import { renderInlineText, renderRich } from "@/lib/tex";
 import type { TestSettings } from "@/lib/test-settings";
-import { finishMock, getMock, getTestSettings, predictionFor, problemsFor } from "@/server/exam4-test";
+import { finishMock, getMock, getTestSettings, predictionFor, problemsFor } from "@/server/practice-test";
 import { MockRunner, type RunnerItem } from "./MockRunner";
 import { ScoreStrip } from "./ScoreStrip";
 
@@ -35,20 +37,23 @@ function title(run: MockRun): string {
   return run.kind === "full" ? "Full mock exam" : "Quick mock exam";
 }
 
-export async function MockRunView({ runId }: { runId: string }) {
+/** One mock exam of a practice test: the running exam, or its results once handed in. */
+export async function MockRunView({ prep, runId }: { prep: Prep; runId: string }) {
   const student = await requireStudent();
   if (!UUID_RE.test(runId)) notFound();
+  const def = testFor(prep);
   const db = await getDb();
   const now = new Date();
   let run = await getMock(db, student.id, runId);
-  if (!run) notFound();
+  // A run belongs to one test's pages.
+  if (!run || run.preparation !== prep) notFound();
   // Time ran out while the student was away: the answers saved until then are handed in.
   if (!run.submittedAt && run.deadline.getTime() <= now.getTime()) run = (await finishMock(db, student.id, runId, now)) ?? run;
-  const [settings, probs] = await Promise.all([getTestSettings(db), problemsFor(db, run.itemIds)]);
+  const [settings, probs] = await Promise.all([getTestSettings(db, prep), problemsFor(db, run.itemIds)]);
 
   if (!run.submittedAt) {
     const items: RunnerItem[] = run.itemIds.map((id, n) => {
-      const it = testItem(id);
+      const it = findTestItem(id);
       const p = probs.get(id);
       return {
         id,
@@ -69,21 +74,24 @@ export async function MockRunView({ runId }: { runId: string }) {
     );
   }
 
-  return <MockResults run={run} probs={probs} settings={settings} prediction={await predictionFor(db, student, now)} />;
+  return <MockResults def={def} run={run} probs={probs} settings={settings} prediction={await predictionFor(db, def, student, now)} />;
 }
 
 function MockResults({
+  def,
   run,
   probs,
   settings,
   prediction,
 }: {
+  def: TestDef;
   run: MockRun;
   probs: Map<string, Problem>;
   settings: TestSettings;
   prediction: Awaited<ReturnType<typeof predictionFor>>;
 }) {
-  const shape = mockShape(run.kind, settings);
+  const MOCK_BASE = mockBase(def);
+  const shape = mockShape(def, run.kind, settings);
   const results = run.results ?? {};
   const s = scoreRun(run.itemIds, results, shape);
   const pts = pointsFor(run.itemIds, shape);
@@ -96,7 +104,7 @@ function MockResults({
         <nav className="breadcrumb" aria-label="Breadcrumb">
           <ol>
             <li>
-              <Link href={TEST_BASE}>Exam 4 Test</Link>
+              <Link href={def.base}>{def.name}</Link>
             </li>
             <li>
               <Link href={MOCK_BASE}>Mock exam</Link>
@@ -135,7 +143,7 @@ function MockResults({
           <section className="card predict-card" aria-labelledby="pred-title">
             <div className="card-head">
               <h2 id="pred-title" className="card-title">
-                Exam 4 prediction now
+                {def.exam} prediction now
               </h2>
               <span className="pill pill-neutral">For fun</span>
             </div>
@@ -146,22 +154,22 @@ function MockResults({
               </span>
             </p>
             <ScoreStrip low={prediction.low} high={prediction.high} median={prediction.median} />
-            <Link className="card-link" href={TEST_BASE}>
-              Back to the Exam 4 Test <ArrowRight size={14} aria-hidden="true" />
+            <Link className="card-link" href={def.base}>
+              Back to the {def.name} <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </section>
         </div>
 
         <ol className="results-list">
           {run.itemIds.map((id, n) => {
-            const it = testItem(id);
+            const it = findTestItem(id);
             const p = probs.get(id);
             const r = results[id] ?? { verdict: "blank" as MockVerdict, auto: true };
             const a = run.answers[id] ?? {};
             const v = VERDICT[r.verdict];
             const yourTex = a.value?.trim() ? previewTex(a.value) : null;
             const tf = it?.kind === "tf";
-            const walk = it && it.walk.length > 0 ? walkHref(it.id, 0) : null;
+            const walk = it && it.walk.length > 0 ? walkHref(def, it.id, 0) : null;
             return (
               <li key={id} id={`q-${id}`} className="card result-card">
                 <div className="result-head">
@@ -169,7 +177,7 @@ function MockResults({
                     Question {n + 1}
                     <span className="small text-2">
                       {" "}
-                      {it ? (it.kind === "tf" ? itemLabel(it) : `${topicShort(it.topic)}, ${itemLabel(it)}`) : ""} ({Math.round((pts[id] ?? 0) * 10) / 10} points)
+                      {it ? (it.kind === "tf" ? itemLabel(it) : `${topicShort(def, it.topic)}, ${itemLabel(it)}`) : ""} ({Math.round((pts[id] ?? 0) * 10) / 10} points)
                     </span>
                   </h2>
                   <span className={`pill ${v.cls}`}>
@@ -219,6 +227,7 @@ function MockResults({
                 <div className="result-actions">
                   {!tf ? (
                     <form action={markMockAction} className="self-mark">
+                      <input type="hidden" name="prep" value={def.prep} />
                       <input type="hidden" name="run" value={run.id} />
                       <input type="hidden" name="item" value={id} />
                       <span className="small text-2" id={`mark-${id}`}>
@@ -241,7 +250,7 @@ function MockResults({
                       </Link>
                     ) : null}
                     {it ? (
-                      <Link className="btn btn-sm btn-ghost" href={testHref(it.id)}>
+                      <Link className="btn btn-sm btn-ghost" href={testHref(def, it.id)}>
                         Practice it
                       </Link>
                     ) : null}

@@ -94,7 +94,8 @@ export type ProblemSeed = {
 
 /**
  * Integration Review sections (4.1 ... 5.7), the Exam 4 Test's topics ("T1" ... "T8"; see
- * exam-4-test.ts), then the Final Exam's chapters ("2" ... "5"; see final-exam.ts).
+ * exam-4-test.ts), the Final Exam's chapters ("2" ... "5"; see final-exam.ts), then the Final Exam
+ * Test's topics ("F1" ... "F10"; see final-test.ts).
  */
 export type SectionId =
   | "4.1"
@@ -118,12 +119,23 @@ export type SectionId =
   | "2"
   | "3"
   | "4"
-  | "5";
+  | "5"
+  | "F1"
+  | "F2"
+  | "F3"
+  | "F4"
+  | "F5"
+  | "F6"
+  | "F7"
+  | "F8"
+  | "F9"
+  | "F10";
 
 /**
- * Core sections are on Exam 4. Supplementary sections are optional extra practice and never count
- * toward it. Test sections hold the Exam 4 Test's own problems (the review sheet, exam-style
- * problems and true/false); the adaptive planner never schedules them.
+ * Core sections are on the exam. Supplementary sections are optional extra practice and never count
+ * toward it. Test sections hold a practice test's own problems (the Exam 4 Test's T1–T8, the Final
+ * Exam Test's F1–F10: the instructor's problems, exam-style problems and true/false); the adaptive
+ * planner never schedules them.
  */
 export type SectionKind = "core" | "supplementary" | "test";
 

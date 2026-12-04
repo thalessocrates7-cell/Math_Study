@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Difficulty } from "../../content/types";
 import type { Q } from "../db/client";
 import { assignments, attempts, problems, reviewItems, sections, type ReviewReason } from "../db/schema";
@@ -53,7 +53,10 @@ export type StudentState = {
   pending: PendingItem[];
 };
 
-/** The Final Exam has no fixed plan: each chapter's list is all of its active questions, by level then number. */
+/**
+ * The Final Exam has no fixed plan: each chapter's list is all of its active questions, by level then
+ * number. The Final Exam Test's own sections (kind "test") are practiced from the test page, not here.
+ */
 async function finalLists(q: Q): Promise<AssignedProblem[]> {
   const rows = await q
     .select({
@@ -67,7 +70,7 @@ async function finalLists(q: Q): Promise<AssignedProblem[]> {
     })
     .from(problems)
     .innerJoin(sections, eq(sections.id, problems.sectionId))
-    .where(and(eq(sections.preparation, "final"), eq(problems.active, true)));
+    .where(and(eq(sections.preparation, "final"), ne(sections.kind, "test"), eq(problems.active, true)));
   rows.sort((a, b) => a.sectionSort - b.sectionSort || LEVEL_ORDER[a.difficulty] - LEVEL_ORDER[b.difficulty] || a.sort - b.sort);
   const seen = new Map<string, number>();
   return rows.map((r) => {

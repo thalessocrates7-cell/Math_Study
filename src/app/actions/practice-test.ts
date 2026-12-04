@@ -2,21 +2,24 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { testFor } from "@content/tests";
 import { getDb } from "@/db/client";
 import { requireStudent } from "@/lib/auth";
-import { MOCK_BASE, TEST_BASE } from "@/lib/exam4-test";
 import { PROBLEM_ID_RE, UUID_RE } from "@/lib/ids";
 import { canSelfMark, type MockKind } from "@/lib/mock";
-import { finishMock, getTestSettings, markMockAnswer, parseProfile, saveMockAnswer, saveTestProfile, startMock } from "@/server/exam4-test";
+import { mockBase } from "@/lib/practice-test";
+import { parsePrep, routesFor } from "@/lib/prep";
+import { finishMock, getTestSettings, markMockAnswer, parseProfile, saveMockAnswer, saveTestProfile, startMock } from "@/server/practice-test";
 
-/** Starts a mock exam (or returns to the one already running) and opens it. */
+/** Starts a mock exam on the form's test (or returns to the one already running) and opens it. */
 export async function startMockAction(formData: FormData): Promise<void> {
   const student = await requireStudent();
+  const def = testFor(parsePrep(formData.get("prep")));
   const db = await getDb();
-  if (!(await getTestSettings(db)).enabled) redirect("/dashboard");
+  if (!(await getTestSettings(db, def.prep)).enabled) redirect(routesFor(def.prep).dashboard);
   const kind: MockKind = formData.get("kind") === "quick" ? "quick" : "full";
-  const run = await startMock(db, student.id, kind);
-  redirect(`${MOCK_BASE}/${run.id}`);
+  const run = await startMock(db, def, student.id, kind);
+  redirect(`${mockBase(def)}/${run.id}`);
 }
 
 export type SaveAnswerResult = { ok: true } | { ok: false; closed: boolean };
@@ -45,39 +48,39 @@ export async function submitMockAction(runId: string): Promise<{ ok: boolean }> 
   if (!UUID_RE.test(runId)) return { ok: false };
   const db = await getDb();
   const run = await finishMock(db, student.id, runId);
-  revalidatePath(TEST_BASE, "layout");
+  if (run) revalidatePath(testFor(run.preparation).base, "layout");
   return { ok: !!run };
 }
 
-/** The student's own mark on a question after the run (form: run, item, verdict). */
+/** The student's own mark on a question after the run (form: run, item, verdict, prep). */
 export async function markMockAction(formData: FormData): Promise<void> {
   const student = await requireStudent();
   const runId = String(formData.get("run") ?? "");
   const itemId = String(formData.get("item") ?? "");
   const verdict = formData.get("verdict");
-  if (!UUID_RE.test(runId)) redirect(MOCK_BASE);
+  let def = testFor(parsePrep(formData.get("prep")));
+  if (!UUID_RE.test(runId)) redirect(mockBase(def));
   if (PROBLEM_ID_RE.test(itemId) && canSelfMark(itemId, verdict)) {
     const db = await getDb();
-    await markMockAnswer(db, student.id, runId, itemId, verdict);
-    revalidatePath(TEST_BASE, "layout");
+    const run = await markMockAnswer(db, student.id, runId, itemId, verdict);
+    if (run) def = testFor(run.preparation);
+    revalidatePath(def.base, "layout");
   }
-  redirect(`${MOCK_BASE}/${runId}#q-${encodeURIComponent(itemId)}`);
+  redirect(`${mockBase(def)}/${runId}#q-${encodeURIComponent(itemId)}`);
 }
 
 export type ProfileState = { ok?: boolean; error?: string };
 
-/** The predictor's own inputs: past exam scores, and the night-before check-in. */
+/** The predictor's own inputs for the form's test: earlier exam scores, and the night-before check-in. */
 export async function saveProfileAction(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
   const student = await requireStudent();
-  const parsed = parseProfile({
-    past: [formData.get("exam1"), formData.get("exam2"), formData.get("exam3")],
-    sleep: formData.get("sleep"),
-    stress: formData.get("stress"),
-  });
+  const def = testFor(parsePrep(formData.get("prep")));
+  const past = Array.from({ length: def.pastExams }, (_, i) => formData.get(`exam${i + 1}`));
+  const parsed = parseProfile({ past, sleep: formData.get("sleep"), stress: formData.get("stress") }, def.pastExams);
   if ("error" in parsed) return { error: parsed.error };
   const db = await getDb();
-  await saveTestProfile(db, student.id, parsed);
-  revalidatePath(TEST_BASE, "layout");
-  revalidatePath("/dashboard");
+  await saveTestProfile(db, def.prep, student.id, parsed);
+  revalidatePath(def.base, "layout");
+  revalidatePath(routesFor(def.prep).dashboard);
   return { ok: true };
 }

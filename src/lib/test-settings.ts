@@ -1,10 +1,10 @@
 /**
- * The Exam 4 Test's class settings: whether students see it, and the real exam's format (which
+ * A practice test's class settings: whether students see it, and the real exam's format (which
  * sets the full mock exam and the predictor's time math). Stored as overrides in
- * settings.test_settings; anything missing uses TEST_DEFAULTS. Pure, so pages, actions and tests
- * share it.
+ * settings.test_settings (the Exam 4 Test) and settings.final_test_settings (the Final Exam Test);
+ * anything missing uses the test's defaults. Pure, so pages, actions and tests share it.
  */
-import { TEST_DEFAULTS } from "../../content/exam-4-test";
+import type { TestFormat } from "../../content/practice-test";
 
 export type TestSettingsOverride = {
   enabled?: boolean;
@@ -15,7 +15,7 @@ export type TestSettingsOverride = {
 };
 
 export type TestSettings = {
-  /** Students see the Exam 4 Test (the sidebar item, the Dashboard card and its pages). */
+  /** Students see the test (the sidebar item, the Dashboard card and its pages). */
   enabled: boolean;
   /** The real exam's length in minutes. */
   minutes: number;
@@ -36,21 +36,21 @@ export const TEST_LIMITS = {
 
 const whole = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
 
-/** The settings in force: each stored value if it is valid, else the default. */
-export function resolveTestSettings(o: TestSettingsOverride | null | undefined): TestSettings {
+/** The settings in force: each stored value if it is valid, else the test's default. */
+export function resolveTestSettings(o: TestSettingsOverride | null | undefined, defaults: TestFormat): TestSettings {
   const pick = (k: keyof typeof TEST_LIMITS, fallback: number) => {
     const v = whole(o?.[k]);
     const [lo, hi] = TEST_LIMITS[k];
     return v !== null && v >= lo && v <= hi ? v : fallback;
   };
-  const tf = pick("tf", TEST_DEFAULTS.tf);
+  const tf = pick("tf", defaults.tf);
   return {
     enabled: typeof o?.enabled === "boolean" ? o.enabled : true,
-    minutes: pick("minutes", TEST_DEFAULTS.minutes),
-    problems: pick("problems", TEST_DEFAULTS.problems),
+    minutes: pick("minutes", defaults.minutes),
+    problems: pick("problems", defaults.problems),
     tf,
     // With no true/false section, it is worth nothing.
-    tfShare: tf === 0 ? 0 : pick("tfShare", TEST_DEFAULTS.tfShare),
+    tfShare: tf === 0 ? 0 : pick("tfShare", defaults.tfShare),
   };
 }
 

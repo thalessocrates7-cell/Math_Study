@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { FINAL_SECTIONS, SECTIONS, TEST_SECTIONS } from "@content/index";
+import { FINAL_SECTIONS, FINAL_TEST_SECTIONS, SECTIONS, TEST_SECTIONS } from "@content/index";
 import type { Difficulty, Step } from "@content/types";
 import { getDb } from "@/db/client";
 import { students } from "@/db/schema";
@@ -19,8 +19,9 @@ import {
 } from "@/server/admin";
 import { getProblem } from "@/server/practice";
 import { isExamTime } from "@/lib/prep";
+import { parsePrep } from "@/lib/prep";
 import { validateTestSettings } from "@/lib/test-settings";
-import { saveTestSettings } from "@/server/exam4-test";
+import { saveTestSettings } from "@/server/practice-test";
 import { saveFinalSettings, saveSettings } from "@/server/settings";
 import { deleteStudent, getStudent, mergeStudents, renameStudent } from "@/server/students";
 
@@ -108,7 +109,7 @@ export async function saveProblemAction(_prev: ProblemState, formData: FormData)
   if (input.openstaxNumber !== null && (!Number.isInteger(input.openstaxNumber) || input.openstaxNumber < 1)) {
     return { error: "The OpenStax exercise number must be a positive whole number (or empty)." };
   }
-  const problem = validateProblemInput(input, [...SECTIONS, ...TEST_SECTIONS, ...FINAL_SECTIONS].map((s) => s.id));
+  const problem = validateProblemInput(input, [...SECTIONS, ...TEST_SECTIONS, ...FINAL_SECTIONS, ...FINAL_TEST_SECTIONS].map((s) => s.id));
   if (problem) return { error: problem };
   const db = await getDb();
   const existing = await getProblem(db, input.id);
@@ -162,18 +163,23 @@ export async function saveSettingsAction(_prev: SettingsState, formData: FormDat
   return { ok: true };
 }
 
-/** The Exam 4 Test: on/off for students, and the real exam's format (full mock and predictor). */
+/**
+ * A practice test (the form's: the Exam 4 Test, or the Final Exam Test): on/off for students, and the
+ * real exam's format (full mock and predictor). Each form's fields carry its own prefix.
+ */
 export async function saveTestSettingsAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   await requireAdmin();
+  const prep = parsePrep(formData.get("prep"));
+  const f = prep === "final" ? "finalTest" : "test";
   const n = (k: string) => {
-    const v = String(formData.get(k) ?? "").trim();
+    const v = String(formData.get(`${f}${k}`) ?? "").trim();
     return v === "" ? Number.NaN : Number(v);
   };
-  const value = { minutes: n("testMinutes"), problems: n("testProblems"), tf: n("testTf"), tfShare: n("testTfShare") };
+  const value = { minutes: n("Minutes"), problems: n("Problems"), tf: n("Tf"), tfShare: n("TfShare") };
   const error = validateTestSettings(value);
   if (error) return { error };
   const db = await getDb();
-  await saveTestSettings(db, { enabled: formData.get("testEnabled") === "on", ...value });
+  await saveTestSettings(db, prep, { enabled: formData.get(`${f}Enabled`) === "on", ...value });
   revalidatePath("/", "layout");
   return { ok: true };
 }

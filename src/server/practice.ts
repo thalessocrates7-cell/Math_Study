@@ -28,7 +28,9 @@ import { followUpsToClose, ratingMessage, scheduleAfterRating, type ScheduledRat
 import { DEFAULT_RULES } from "../lib/rules";
 import { overflowToDrop, type PlannedItem } from "../lib/session-builder";
 import { difficultyToLevel, neighbors, nextUnchecked, planHref } from "../lib/checklist";
-import { nextInTest, type TestContext } from "../lib/exam4-test";
+import { testFor } from "../../content/tests";
+import type { SectionKind } from "../../content/types";
+import { nextInTest, type TestContext } from "../lib/practice-test";
 import { type Prep, practiceLink, routesFor } from "../lib/prep";
 import { loadChecks } from "./checklist";
 import { loadStudentModel } from "./model";
@@ -163,9 +165,10 @@ export type RateOutcome = {
  * inserts an easier problem right away after a Lost and a bridge look-back once a new unit is under
  * way, then moves planned new problems to next time if those insertions run past the session length.
  *
- * On the Exam 4 Test (`opts.context`, already checked against the problem), a Lost opens the item's
- * walk-through instead of a random easier problem, and the next page follows the test: the next
- * item, the next walk-through step, or back to the item after the last step.
+ * On a practice test (`opts.context`, already checked against the problem: the Exam 4 Test or the
+ * Final Exam Test), a Lost opens the item's walk-through instead of a random easier problem, and the
+ * next page follows the test: the next item, the next walk-through step, or back to the item after
+ * the last step.
  */
 export async function rateAttempt(
   db: DB,
@@ -183,14 +186,16 @@ export async function rateAttempt(
     const today = todayISO(now);
     // The problem's preparation: everything after the rating stays inside it (its plan, its pages).
     const prep: Prep = (await prepOfSection(tx, problem.sectionId)) ?? "exam4";
-    // A study session's own flow wins over the test's (a session never opens a test item anyway).
-    const context = !attempt.sessionItemId && prep === "exam4" ? (opts.context ?? null) : null;
+    // A study session's own flow wins over the test's (a session never opens a test item anyway), and
+    // the test must be the problem's own environment's.
+    const context = !attempt.sessionItemId && opts.context?.prep === prep ? opts.context : null;
+    const test = testFor(prep);
 
     if (attempt.ratedAt && attempt.rating) {
       let next: { nextHref: string; nextLabel: string };
       if (attempt.sessionItemId) next = await nextInSession(tx, studentId, attempt.sessionItemId, prep);
       else if (context && attempt.rating !== "skipped") {
-        const t = nextInTest(context, attempt.rating);
+        const t = nextInTest(test, context, attempt.rating);
         next = { nextHref: t.href, nextLabel: t.label };
       } else next = await nextAfter(tx, { studentId, problem, attempt, today, easierItem: null, prep });
       return { rating: attempt.rating, message: "Your rating was already saved.", ...next, dueDate: attempt.nextReviewDate, alreadyRated: true };
@@ -248,7 +253,7 @@ export async function rateAttempt(
     const result = scheduleAfterRating({
       rating,
       problem: { id: problem.id, difficulty: problem.difficulty, concepts: problem.concepts, sort: problem.sort },
-      // On the Exam 4 Test the walk-through is the easier path after a Lost, so no random easier problem.
+      // On a practice test the walk-through is the easier path after a Lost, so no random easier problem.
       pool: context && rating === "lost" ? [] : pool,
       today,
       attempted: attemptedBefore,
@@ -306,7 +311,7 @@ export async function rateAttempt(
     const base = { rating, message, dueDate: own?.dueDate ?? null, alreadyRated: false };
 
     if (!item && context) {
-      const next = nextInTest(context, rating);
+      const next = nextInTest(test, context, rating);
       return { ...base, nextHref: next.href, nextLabel: next.label };
     }
     if (!item) return { ...base, ...(await nextAfter(tx, { studentId, problem, attempt, today, easierItem, prep })) };
@@ -477,7 +482,7 @@ export type WorkspaceData = {
   problem: Problem;
   /** The preparation the problem belongs to (its section's). */
   prep: Prep;
-  section: { id: string; title: string; objectives: string[]; concepts: Array<{ id: string; label: string }> };
+  section: { id: string; title: string; kind: SectionKind; objectives: string[]; concepts: Array<{ id: string; label: string }> };
   position: number | null;
   total: number;
   done: number;
@@ -532,7 +537,7 @@ export async function workspaceData(q: Q, studentId: string, problemId: string, 
   return {
     problem,
     prep: section.preparation,
-    section: { id: section.id, title: section.title, objectives: section.objectives, concepts: section.concepts },
+    section: { id: section.id, title: section.title, kind: section.kind, objectives: section.objectives, concepts: section.concepts },
     position: index >= 0 ? index + 1 : null,
     total: plan.length,
     done: plan.filter((p) => checked.has(p.id)).length,

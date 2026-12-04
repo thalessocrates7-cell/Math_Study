@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, Send, Timer } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { saveMockAnswerAction, submitMockAction } from "@/app/actions/exam4";
+import { saveMockAnswerAction, submitMockAction } from "@/app/actions/practice-test";
 import { previewTex } from "@/lib/grade";
 
 export type RunnerItem = {
