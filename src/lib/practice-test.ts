@@ -105,8 +105,11 @@ export function topicShort(def: TestDef, topic: string): string {
 /** "Review sheet 12", "Exam 1 review 9", "Exam-style 3", "True or false 4": what a test item is called in lists. */
 export function itemLabel(item: TestItem): string {
   if (item.kind === "review") return `${item.sheetName ?? "Review sheet"} ${item.sheet}`;
-  const n = /-(?:v|tf)([0-9]+)$/.exec(item.id)?.[1] ?? "";
-  return item.kind === "tf" ? `True or false ${n}`.trim() : `Exam-style ${n}`.trim();
+  const m = /-(v|tf|g|c)([0-9]+)$/.exec(item.id);
+  const n = m?.[2] ?? "";
+  if (item.kind === "tf") return `True or false ${n}`.trim();
+  if (item.kind === "concept" || m?.[1] === "c") return `Conceptual ${n}`.trim();
+  return m?.[1] === "g" ? `Graph ${n}` : `Exam-style ${n}`.trim();
 }
 
 /** Where rating a problem in a test context goes next. */

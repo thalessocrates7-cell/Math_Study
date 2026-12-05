@@ -1,0 +1,1 @@
+ALTER TABLE "mock_runs" ADD COLUMN "paper" smallint;

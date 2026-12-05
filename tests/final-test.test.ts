@@ -68,7 +68,11 @@ describe("the Final Exam Test's content", () => {
       expect(byId.get(i.id)?.section, i.id).toBe(i.topic);
     }
     const count = (kind: string) => FINAL_TEST_ITEMS.filter((i) => i.kind === kind).length;
-    expect([count("review"), count("exam"), count("tf")]).toEqual([36, 54, 40]);
+    // 78 exam-style problems (10 of them graph or table questions), 41 true/false, 16 conceptual.
+    expect([count("review"), count("exam"), count("tf"), count("concept")]).toEqual([36, 78, 41, 16]);
+    // A graph question shows a graph, or (a sketch) has a model graph to compare with.
+    for (const i of FINAL_TEST_ITEMS.filter((x) => /-g\d+$/.test(x.id))) expect(i.kind === "exam" && Boolean(byId.get(i.id)!.figure ?? i.modelGraph), i.id).toBe(true);
+    expect(FINAL_TEST_ITEMS.filter((i) => /-c\d+$/.test(i.id)).every((i) => i.kind === "concept" && !i.key)).toBe(true);
   });
 
   it("copies the Exam 4 review sheet from the Exam 4 Test: same text, solution, check and key", () => {
@@ -96,8 +100,10 @@ describe("the Final Exam Test's content", () => {
     }
     // Copies of OpenStax exercises keep the license notice the original's page shows.
     expect(item("F8-e4r1")!.credit).toContain("OpenStax Calculus Volume 1, Section 4.10, Exercise 501 (CC BY-NC-SA 4.0)");
-    // Exactly the three problems built on Exam 3 say so.
-    expect(FINAL_TEST_ITEMS.filter((i) => /Exam 3/.test(i.credit ?? "")).map((i) => i.id).sort()).toEqual(["F2-v4", "F6-v1", "F7-v1"]);
+    // Exactly the questions built on Exam 3 say so, and which of its questions.
+    const exam3 = FINAL_TEST_ITEMS.filter((i) => /Exam 3/.test(i.credit ?? ""));
+    expect(exam3.map((i) => i.id).sort()).toEqual(["F2-v4", "F5-v8", "F6-c1", "F6-c2", "F6-g1", "F6-g2", "F6-v1", "F6-v10", "F6-v9", "F7-v1"]);
+    for (const i of exam3) expect(i.credit, i.id).toMatch(/^Modeled on Part (I|II|III), (Problem \d|Conceptual Question \d)/);
   });
 
   it("gives every item a walk-through of 1 to 3 Final Exam problems, no repeats, never true/false", () => {
@@ -130,19 +136,21 @@ describe("the Final Exam Test's content", () => {
     expect(keyAgrees({ type: "function", expr: "x^4-cos(2x)+3x", var: "x", domain: [-1.5, 1.5] }, byId.get("F8-v1")!)).toBe(false);
   });
 
-  it("keys every true/false statement: ten per chapter, half true, each answer starting with its word", () => {
+  it("keys every true/false statement: ten per chapter (Chapter 4 has an eleventh), about half true, each answer starting with its word", () => {
     const tfs = FINAL_TEST_ITEMS.filter((i) => i.topic === "F10");
-    expect(tfs).toHaveLength(40);
+    expect(tfs).toHaveLength(41);
     for (const i of tfs) {
       expect(i.kind, i.id).toBe("tf");
       expect(i.key?.type, i.id).toBe("tf");
       const truth = i.key!.type === "tf" && i.key!.truth;
       expect(byId.get(i.id)!.answer.startsWith(truth ? "True." : "False."), i.id).toBe(true);
     }
-    expect(tfs.filter((i) => i.key?.type === "tf" && i.key.truth)).toHaveLength(20);
+    expect(tfs.filter((i) => i.key?.type === "tf" && i.key.truth)).toHaveLength(21);
     for (const [k, tag] of ["tf-limits", "tf-derivatives", "tf-applications", "tf-integrals"].entries()) {
       const ids = FINAL_TEST_PROBLEMS.filter((p) => p.concepts.includes(tag)).map((p) => p.id);
-      expect(ids, tag).toEqual(range(10 * k + 1, 10 * k + 10).map((n) => `F10-tf${n}`));
+      // Statement 41 (concavity) was added to Chapter 4 with the practice finals.
+      const extra = tag === "tf-applications" ? ["F10-tf41"] : [];
+      expect(ids, tag).toEqual([...range(10 * k + 1, 10 * k + 10).map((n) => `F10-tf${n}`), ...extra]);
     }
     // None repeats a statement from the Exam 4 Test.
     const exam4 = new Set(TEST_ITEMS.filter((i) => i.kind === "tf").map((i) => byId.get(i.id)!.statement));
@@ -188,7 +196,8 @@ describe("Final Exam Test navigation", () => {
     const last = i.walk.length - 1;
     expect(nextInTest(FT, { prep: "final", kind: "walk", itemId: i.id, step: last }, "got_it")).toEqual({ href: testHref(FT, i.id), label: `Back to ${itemLabel(i)}` });
     expect(nextInTest(FT, { prep: "final", kind: "test", itemId: "F6-v1" }, "got_it").href).toBe(testHref(FT, "F6-v2"));
-    expect(nextInTest(FT, { prep: "final", kind: "test", itemId: "F6-v8" }, "got_it").href).toBe("/final-exam/test#topic-F6");
+    const lastF6 = FINAL_TEST_ITEMS.filter((x) => x.topic === "F6").at(-1)!.id;
+    expect(nextInTest(FT, { prep: "final", kind: "test", itemId: lastF6 }, "got_it").href).toBe("/final-exam/test#topic-F6");
   });
 
   it("names items by sheet or number", () => {
@@ -196,6 +205,8 @@ describe("Final Exam Test navigation", () => {
     expect(itemLabel(item("F9-e4r17")!)).toBe("Exam 4 review 17");
     expect(itemLabel(item("F4-v10")!)).toBe("Exam-style 10");
     expect(itemLabel(item("F10-tf40")!)).toBe("True or false 40");
+    expect(itemLabel(item("F6-g2")!)).toBe("Graph 2");
+    expect(itemLabel(item("F8-c3")!)).toBe("Conceptual 3");
   });
 });
 

@@ -432,6 +432,23 @@ If $f$ is continuous and has a local maximum at $x=c$, then $f'(c)=0$.`,
       { kind: "value", expr: "limit(-Abs(x)/x, x, 0, '+')", value: "-1" },
     ],
   },
+  {
+    // Added with the practice finals (concavity), so it is numbered after the Chapter 5 statements.
+    n: "tf41", d: "C", c: ["tf-applications"],
+    q: TF + t`
+
+If $f''(x)>0$ for every $x$ in $(a,b)$, then $f'$ is increasing on $(a,b)$.`,
+    hints: [t`$f''$ is the derivative of $f'$. What does a positive derivative say about a function?`],
+    a: t`True. $f''$ is the derivative of $f'$, and a function with a positive derivative on an interval is increasing there. So $f'$ is increasing on $(a,b)$: the slopes of $f$ keep growing, which is what concave up means.`,
+    steps: [
+      ["Apply the test to f′", t`The increasing test: if $g'(x)>0$ on an interval, then $g$ is increasing there. Use it with $g=f'$, whose derivative is $g'=f''>0$.`],
+      ["Meaning", t`The slope of $f$ increases from left to right, so the graph of $f$ bends upward: concave up. For example, $f(x)=x^2$ has $f''=2>0$ and $f'(x)=2x$ increasing.`],
+    ],
+    check: [
+      { kind: "derivative", expr: "x**2", value: "2*x" },
+      { kind: "derivative", expr: "2*x", value: "2" },
+    ],
+  },
 
   // ---------- Chapter 5: integrals ----------
   {

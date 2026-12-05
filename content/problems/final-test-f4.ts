@@ -188,4 +188,19 @@ $$f(x)=\frac{\sec x}{1+\tan x}$$`,
     ],
     check: { kind: "derivative", expr: "sec(x)/(1 + tan(x))", value: "sec(x)*(tan(x) - 1)/(1 + tan(x))**2" },
   },
+
+  // ---------- Conceptual question (practice finals, Part I) ----------
+  {
+    n: "c1", d: "C", c: ["product-quotient"],
+    q: t`A student wrote
+$$\frac{d}{dx}\left[x^2\sin x\right]=2x\cos x.$$
+Explain the mistake and give the correct derivative.`,
+    hints: [t`Is the derivative of a product the product of the derivatives? Which rule applies to $x^2\cdot\sin x$?`],
+    a: t`The student multiplied the two derivatives, but the derivative of a product is not the product of the derivatives. By the product rule, $\dfrac{d}{dx}\left[x^2\sin x\right]=2x\sin x+x^2\cos x$.`,
+    steps: [
+      ["The mistake", t`$2x\cos x$ is $\left(x^2\right)'\cdot(\sin x)'$. That is not a rule: $(fg)'\ne f'g'$.`],
+      ["Product rule", t`$(fg)'=f'g+fg'$ with $f=x^2$, $g=\sin x$: $2x\sin x+x^2\cos x$.`],
+    ],
+    check: { kind: "derivative", expr: "x**2*sin(x)", value: "2*x*sin(x) + x**2*cos(x)" },
+  },
 ]);

@@ -10,6 +10,7 @@ import {
   pgTable,
   primaryKey,
   serial,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -312,8 +313,10 @@ export const mockRuns = pgTable(
     studentId: uuid("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
     /** Which test: the Exam 4 Test (exam4, every run before the Final Exam Test) or the Final Exam Test (final). */
     preparation: preparation("preparation").notNull().default("exam4"),
-    /** "full" (the real exam's format) or "quick" (a short check). */
+    /** "full" (the real exam's format), "quick" (a short check) or "paper" (a numbered practice final). */
     kind: text("kind").$type<MockKind>().notNull(),
+    /** For a "paper" run: which practice final (1, 2, ...; content/practice-finals.ts). Null otherwise. */
+    paper: smallint("paper"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     /** Time is up at this moment; answers saved later are ignored. */
     deadline: timestamp("deadline", { withTimezone: true }).notNull(),
@@ -323,7 +326,7 @@ export const mockRuns = pgTable(
     answers: jsonb("answers").$type<MockAnswers>().notNull().default({}),
     /** Per question, set at submission; self-checked questions are updated afterwards. */
     results: jsonb("results").$type<MockResults | null>(),
-    /** Percent of the points (0–100), counting self-checked questions once they are marked. */
+    /** Percent of the points (0–100), counting self-checked questions once they are marked. A practice final is out of 100 points, so its score is also its points. */
     score: doublePrecision("score"),
   },
   (t) => [index("mock_runs_student_idx").on(t.studentId, t.startedAt)],

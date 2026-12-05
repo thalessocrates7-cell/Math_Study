@@ -86,7 +86,7 @@ export async function loadTestOverview(q: Q, def: TestDef, studentId: string): P
  */
 export function pickNextBest(rows: readonly ItemRow[], topicOrder: readonly string[]): ItemRow | null {
   const rank: Record<ProblemStatus, number> = { new: 0, lost: 1, shaky: 2, got_it: 3, mastered: 9 };
-  const kindRank: Record<TestItem["kind"], number> = { review: 0, exam: 1, tf: 2 };
+  const kindRank: Record<TestItem["kind"], number> = { review: 0, exam: 1, concept: 2, tf: 2 };
   for (const topic of topicOrder) {
     const inTopic = rows.filter((r) => r.item.topic === topic && r.status !== "mastered");
     if (inTopic.length === 0) continue;

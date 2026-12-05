@@ -106,5 +106,36 @@ $$\int_0^1\frac{3x^2+2}{x^3+2x+1}\,dx$$`,
       ],
       check: { kind: "definite", f: "x - 1/x", a: "1", b: "2", value: "Rational(3, 2) - log(2)" },
     },
+    {
+      n: "v6", d: "C", c: ["area-between"],
+      q: t`The curves $y=\cos x$ and $y=x^2$ enclose a region. (Calculator allowed.)
+
+(a) Find the $x$-coordinates of the two intersection points, rounded to six decimal places.
+
+(b) Set up an integral for the area of the region.
+
+(c) Find the area, rounded to four decimal places.`,
+      hints: [
+        t`Solve $\cos x=x^2$ with your calculator's solver or by graphing $\cos x-x^2$. Both curves are symmetric about the $y$-axis, so the two solutions are $\pm r$.`,
+        t`Between the intersections, $\cos x$ is on top (check $x=0$: $\cos0=1>0$). An antiderivative of $\cos x-x^2$ is $\sin x-\frac{x^3}3$.`,
+      ],
+      a: t`(a) $x\approx\pm0.824132$ (b) $\displaystyle A=\int_{-0.824132}^{0.824132}\left(\cos x-x^2\right)dx$ (c) $A\approx1.0948$`,
+      steps: [
+        ["Intersections", t`$\cos x=x^2$ has two solutions, $x=\pm r$ with $r\approx0.824132$ (both functions are even, so the solutions are symmetric).`],
+        ["Top and bottom", t`At $x=0$, $\cos0=1$ and $0^2=0$: $\cos x$ is the top curve on $[-r,r]$.`],
+        ["Set up", t`$\displaystyle A=\int_{-r}^{r}\left(\cos x-x^2\right)dx=\left[\sin x-\frac{x^3}3\right]_{-r}^{r}=2\sin r-\frac{2r^3}3$`],
+        ["Evaluate", t`$2\sin(0.824132)-\dfrac{2(0.824132)^3}3\approx2(0.733959)-\dfrac{2(0.559746)}3\approx1.467917-0.373164=1.0948$`],
+      ],
+      check: [
+        { kind: "value", expr: "cos(0.8241323123025224229609567857719911081427) - 0.8241323123025224229609567857719911081427**2", value: "0" },
+        {
+          kind: "definite",
+          f: "cos(x) - x**2",
+          a: "-0.8241323123025224229609567857719911081427",
+          b: "0.8241323123025224229609567857719911081427",
+          value: "1.0947536086094733538",
+        },
+      ],
+    },
   ]),
 ];

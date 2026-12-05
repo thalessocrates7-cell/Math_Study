@@ -6,6 +6,7 @@
  * A test belongs to one study environment ("preparation", src/lib/prep.ts): its own problems sit in
  * sections of kind "test" in that preparation, which the adaptive planner never schedules.
  */
+import type { PlotSpec } from "./types";
 
 /** The study environment a test belongs to (the same values as Prep in src/lib/prep.ts). */
 export type TestPrep = "exam4" | "final";
@@ -26,8 +27,55 @@ export type AnswerKey =
   | { type: "antiderivative"; expr: string; var?: string; domain?: [number, number] }
   | { type: "tf"; truth: boolean };
 
-/** review = the instructor's own problem; exam = an exam-style problem (harder); tf = true or false. */
-export type TestItemKind = "review" | "exam" | "tf";
+/**
+ * review = the instructor's own problem; exam = an exam-style problem (harder); tf = true or false;
+ * concept = a short "explain" question (a practice final's Part I), marked by the student.
+ */
+export type TestItemKind = "review" | "exam" | "tf" | "concept";
+
+/** A grader's checklist line: the points it is worth, and what earns them (text with inline $...$ math). */
+export type RubricLine = [points: number, text: string];
+
+/** The parts of a practice final, as on the instructor's exams. */
+export type PartId = "I" | "II" | "III";
+
+export type PaperPart = {
+  id: PartId;
+  /** "True/False and Conceptual Questions" */
+  title: string;
+  calculator: boolean;
+  points: number;
+};
+
+/** One question's place on a practice final: its part, its points and the concepts it rotates through. */
+export type PaperSlot = {
+  id: string;
+  part: PartId;
+  points: number;
+  /** What kind of question fills it. */
+  kind: "tf" | "concept" | "free";
+  /** Concept ids (see the test's concepts), in the order the practice finals use them. */
+  family: readonly string[];
+  /** At least this slot's questions show a graph or a table on some finals. */
+  graph?: boolean;
+};
+
+export type PaperConcept = {
+  id: string;
+  label: string;
+  /** The OpenStax section it comes from ("2.2"). */
+  section: string;
+};
+
+/** A fixed practice final: the item for every slot. */
+export type PracticePaper = { n: number; items: Readonly<Record<string, string>> };
+
+export type TestPapers = {
+  parts: readonly PaperPart[];
+  slots: readonly PaperSlot[];
+  concepts: readonly PaperConcept[];
+  finals: readonly PracticePaper[];
+};
 
 export type TestItem = {
   /** The problem's id: one of the test's own problems (T5-p14, F1-r9) or an existing site problem (4.10-501). */
@@ -43,6 +91,17 @@ export type TestItem = {
   key?: AnswerKey;
   /** Where the problem comes from, when it isn't plain ("Modeled on Problem 4 of Exam 3"): shown under the problem. */
   credit?: string;
+  /** On a practice final: the final, its slot, its part and its points. */
+  paper?: number;
+  slot?: string;
+  part?: PartId;
+  points?: number;
+  /** The concept it tests (one of the test's paper concepts). */
+  concept?: string;
+  /** The grader's checklist; the lines add up to `points`. */
+  rubric?: readonly RubricLine[];
+  /** For a sketch question: a graph that meets every condition, shown with the answer. */
+  modelGraph?: PlotSpec;
 };
 
 export type TestTopic = {
@@ -97,6 +156,8 @@ export type TestDef = {
   topicOfRegular: (sectionId: string, concepts: readonly string[]) => string | null;
   /** Another test whose practice and mock answers also count here, with its topics mapped onto this test's. */
   borrows?: { prep: TestPrep; topic: (topic: string) => string | null };
+  /** Fixed practice finals in the instructor's format (the Final Exam Test); they replace the full mock. */
+  papers?: TestPapers;
   /** Words for the pages. */
   text: {
     /** The test page's introduction, after the exam date. */

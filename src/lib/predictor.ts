@@ -46,7 +46,7 @@ export const PREDICTOR = {
   hintPenaltyMax: 0.3,
   answerCap: 0.4,
   solutionCap: 0.3,
-  weight: { exam: 1.5, review: 1, tf: 1, regular: 0.5 } as const,
+  weight: { exam: 1.5, review: 1, tf: 1, concept: 1, regular: 0.5 } as const,
   /** Timed, no hints: a mock answer counts this much more than practice. */
   mockBoost: 1.3,
   halfLifeDays: 4,
@@ -67,7 +67,7 @@ export const PREDICTOR = {
   simulations: 2000,
 } as const;
 
-export type EvidenceLevel = "exam" | "review" | "tf" | "regular";
+export type EvidenceLevel = "exam" | "review" | "tf" | "concept" | "regular";
 
 export type Evidence = {
   topic: string;

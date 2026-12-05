@@ -130,4 +130,28 @@ export default sectionProblems("F5", [
     ],
     check: { kind: "value", expr: "(50*25 + 120*60)/sqrt(50**2 + 120**2)", value: "65" },
   },
+  {
+    n: "v8", d: "C", c: ["newton"],
+    q: t`Complete two iterations of Newton's method to solve $e^{-x}=x$, using the initial guess $x_1=1$. Use 6 decimal places. (Calculator allowed.)`,
+    hints: [
+      t`Newton's method finds a zero. Move everything to one side: $f(x)=e^{-x}-x$.`,
+      t`$f'(x)=-e^{-x}-1$, and $x_{n+1}=x_n-\dfrac{f(x_n)}{f'(x_n)}$. Keep all the digits on your calculator until the end.`,
+    ],
+    a: t`$x_2\approx0.537883$ and $x_3\approx0.566987$. (The solution is $x\approx0.567143$.)`,
+    steps: [
+      ["Set up", t`Solve $f(x)=e^{-x}-x=0$, with $f'(x)=-e^{-x}-1$, so $x_{n+1}=x_n-\dfrac{e^{-x_n}-x_n}{-e^{-x_n}-1}$.`],
+      ["x₂", t`$x_2=1-\dfrac{e^{-1}-1}{-e^{-1}-1}=1-\dfrac{-0.632121}{-1.367879}=1-0.462117=0.537883$`],
+      ["x₃", t`$e^{-0.537883}\approx0.583983$, so $x_3=0.537883-\dfrac{0.583983-0.537883}{-1.583983}=0.537883+0.029104=0.566987$`],
+      ["Check", t`$e^{-0.566987}\approx0.567232$, close to $0.566987$: the iterations are closing in on the solution $x\approx0.567143$.`],
+    ],
+    check: [
+      { kind: "derivative", expr: "exp(-x) - x", value: "-exp(-x) - 1" },
+      { kind: "value", expr: "1 - (exp(-1) - 1)/(-exp(-1) - 1)", value: "0.537882842739990" },
+      {
+        kind: "value",
+        expr: "(1 - (exp(-1) - 1)/(-exp(-1) - 1)) - (exp(-(1 - (exp(-1) - 1)/(-exp(-1) - 1))) - (1 - (exp(-1) - 1)/(-exp(-1) - 1)))/(-exp(-(1 - (exp(-1) - 1)/(-exp(-1) - 1))) - 1)",
+        value: "0.566986991405413",
+      },
+    ],
+  },
 ]);

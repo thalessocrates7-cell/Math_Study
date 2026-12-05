@@ -1,4 +1,7 @@
 import { EXAM4_TEST, QUICK_MOCK, TEST_ITEMS as EXAM4_ITEMS, topicOfRegular as exam4TopicOfRegular } from "./exam-4-test";
+import { FINAL_CONCEPTS, FINAL_PARTS, FINAL_SLOTS } from "./final-blueprint";
+import { FINAL_RUBRICS } from "./final-rubrics";
+import { PRACTICE_FINALS } from "./practice-finals";
 import { fn, num, sheetNote, tf, type AnswerKey, type TestDef, type TestItem, type TestTopic } from "./practice-test";
 import type { SectionSeed } from "./types";
 
@@ -181,18 +184,71 @@ const exam = (topic: FinalTopicId, n: number, walk: string[], key?: AnswerKey, c
   ...(credit ? { credit } : {}),
 });
 
-/** An exam-style problem built on one of Exam 3's problems (the owner's photographed exam). */
-const modeledOn = (problem: number) => `Modeled on Problem ${problem} of Exam 3: the same setup, with new numbers. Original to this site.`;
+/** An exam-style problem built on one of Exam 3's questions (the owner's photographed exam). */
+const modeledOn = (where: string, how = "the same setup, with new numbers") => `Modeled on ${where} of Exam 3: ${how}. Original to this site.`;
+
+/** Graph or table question `n` of a topic (practice finals, Part II): exam-style, built around a figure. */
+const graph = (topic: FinalTopicId, n: number, walk: string[], key?: AnswerKey, credit?: string): FinalItem => ({
+  id: `${topic}-g${n}`,
+  topic,
+  kind: "exam",
+  walk,
+  ...(key ? { key } : {}),
+  ...(credit ? { credit } : {}),
+});
+
+/** Conceptual question `n` of a topic (practice finals, Part I): a short "explain" answer, marked by the student. */
+const concept = (topic: FinalTopicId, n: number, walk: string[], credit?: string): FinalItem => ({
+  id: `${topic}-c${n}`,
+  topic,
+  kind: "concept",
+  walk,
+  ...(credit ? { credit } : {}),
+});
 
 /** True/false statement `n`, and whether it is true. */
 const statement = (n: number, truth: boolean, walk: string[]): FinalItem => ({ id: `F10-tf${n}`, topic: "F10", kind: "tf", walk, key: tf(truth) });
+
+/**
+ * Puts each item that is on a practice final there: its final, slot, part, points and concept (the
+ * slot's family, cycling with the final's number), with its rubric and model graph from
+ * final-rubrics.ts. Items on no practice final are unchanged. tests/practice-finals.test.ts checks that
+ * no item is on two finals and that every rubric adds up.
+ */
+function placeOnPapers(items: FinalItem[]): FinalItem[] {
+  const placed = new Map<string, Pick<TestItem, "paper" | "slot" | "part" | "points" | "concept">>();
+  for (const final of PRACTICE_FINALS) {
+    for (const [slotId, itemId] of Object.entries(final.items)) {
+      const slot = FINAL_SLOTS.find((s) => s.id === slotId);
+      if (!slot || placed.has(itemId)) continue;
+      placed.set(itemId, {
+        paper: final.n,
+        slot: slot.id,
+        part: slot.part,
+        points: slot.points,
+        concept: slot.family[(final.n - 1) % slot.family.length],
+      });
+    }
+  }
+  return items.map((item) => {
+    const where = placed.get(item.id);
+    const marking = FINAL_RUBRICS[item.id];
+    if (!where && !marking?.modelGraph) return item;
+    return {
+      ...item,
+      ...(where ?? {}),
+      ...(where && marking?.rubric ? { rubric: marking.rubric } : {}),
+      ...(marking?.modelGraph ? { modelGraph: marking.modelGraph } : {}),
+    };
+  });
+}
 
 /**
  * Every item, in the order the test page lists them: topic by topic, the instructor's problems first.
  * Walk-throughs use the Final Exam's own chapter questions (2-208 … 5-463), easiest first, or this
  * test's easier items where the chapter questions don't cover a skill.
  */
-export const FINAL_TEST_ITEMS: FinalItem[] = [
+export const FINAL_TEST_ITEMS: FinalItem[] = placeOnPapers([
   // F1: limits and continuity (Exam 1 review, Problems 2–11)
   e1("F1", 2, ["2-213", "2-219", "2-216"]),
   e1("F1", 3, ["2-214", "2-215"], num("-1/2")),
@@ -208,13 +264,22 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F1", 2, ["F1-e1r9", "2-226", "2-227"]),
   exam("F1", 3, ["2-216", "F1-e1r2"], num("1/2")),
   exam("F1", 4, ["2-230", "F1-e1r10"]),
+  exam("F1", 5, ["2-218", "2-219"], num("-1/64")),
+  graph("F1", 1, ["2-212", "2-226"]),
+  graph("F1", 2, ["2-212", "2-222"]),
+  graph("F1", 3, ["2-213", "2-216"], num("1/4")),
+  graph("F1", 4, ["2-212"]),
+  concept("F1", 1, ["2-230", "F1-e1r10"]),
+  concept("F1", 2, ["2-226", "2-227"]),
+  concept("F1", 3, ["2-212", "F1-e1r6"]),
+  concept("F1", 4, ["2-217", "2-222"]),
 
   // F2: the precise definition (Exam 1 review, Problem 1)
   e1("F2", 1, ["2-228"]),
   exam("F2", 1, ["F2-e1r1", "2-228"]),
   exam("F2", 2, ["2-228", "2-229"]),
   exam("F2", 3, ["F2-e1r1", "2-228"], num("0.39")),
-  exam("F2", 4, ["4-539", "F2-v5"], num("17"), modeledOn(5)),
+  exam("F2", 4, ["4-539", "F2-v5"], num("17"), modeledOn("Part III, Problem 5")),
   exam("F2", 5, ["4-539", "F2-e1r1"], num("52")),
 
   // F3: the derivative (Exam 1 review, Problems 12–13)
@@ -225,6 +290,13 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F3", 3, ["2-226", "3-370"]),
   exam("F3", 4, ["2-231", "2-232"]),
   exam("F3", 5, ["3-385", "F3-v2"]),
+  exam("F3", 6, ["3-390", "3-373"]),
+  exam("F3", 7, ["3-375", "3-389"]),
+  exam("F3", 8, ["2-231", "F3-v4"]),
+  graph("F3", 1, ["3-386", "3-387"]),
+  concept("F3", 1, ["3-390", "3-391"]),
+  concept("F3", 2, ["3-369", "3-370"]),
+  concept("F3", 3, ["2-231", "3-382"]),
 
   // F4: differentiation rules
   exam("F4", 1, ["3-374", "3-378", "3-375"], fn("24x*sin(4x^2+1)^2*cos(4x^2+1)", [-1, 1])),
@@ -237,6 +309,7 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F4", 8, ["3-374", "3-377"]),
   exam("F4", 9, ["3-382", "F4-v4"], num("-25/64")),
   exam("F4", 10, ["3-373", "3-377"], fn("sec(x)*(tan(x)-1)/(1+tan(x))^2", [-0.6, 0.6])),
+  concept("F4", 1, ["3-377", "3-381"]),
 
   // F5: related rates, linear approximation, Newton's method
   exam("F5", 1, ["3-380", "4-549"], num("5/6", ["-5/6"])),
@@ -246,9 +319,10 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F5", 5, ["4-532", "F5-v4"]),
   exam("F5", 6, ["4-543", "4-544"], num("161/72")),
   exam("F5", 7, ["F5-v1", "4-549"], num("65")),
+  exam("F5", 8, ["4-543", "F5-v6"], undefined, modeledOn("Part III, Problem 1")),
 
   // F6: extrema, the Mean Value Theorem, graph shape
-  exam("F6", 1, ["4-534", "4-537"], undefined, modeledOn(4)),
+  exam("F6", 1, ["4-534", "4-537"], undefined, modeledOn("Part III, Problem 4")),
   exam("F6", 2, ["4-534", "4-533"]),
   exam("F6", 3, ["4-525", "4-533"], num("2sqrt(3)/3")),
   exam("F6", 4, ["4-539", "4-540"]),
@@ -256,9 +330,21 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F6", 6, ["4-529", "4-530"]),
   exam("F6", 7, ["4-539", "4-547"]),
   exam("F6", 8, ["4-533", "4-538"]),
+  exam("F6", 9, ["F6-v3", "4-533"], undefined, modeledOn("Part II, Problem 1", "the same kind of question, with Rolle's Theorem")),
+  exam("F6", 10, ["4-539", "F6-v4"], undefined, modeledOn("Part II, Problem 3(a)", "the same kind of limit, with new numbers")),
+  exam("F6", 11, ["4-540", "4-539"]),
+  exam("F6", 12, ["4-535", "F6-v5"]),
+  graph("F6", 1, ["4-535", "4-529"], undefined, modeledOn("Part II, Problem 4", "the same kind of question, with a new graph")),
+  graph("F6", 2, ["4-529", "4-536"], undefined, modeledOn("Part II, Problem 5", "the same kind of question, with new conditions")),
+  graph("F6", 3, ["4-529", "4-530"]),
+  graph("F6", 4, ["4-530", "3-386"]),
+  concept("F6", 1, ["4-534", "4-535"], modeledOn("Part I, Conceptual Question 1", "the same kind of question, with new numbers")),
+  concept("F6", 2, ["4-525", "F6-v3"], modeledOn("Part I, Conceptual Question 2", "the same kind of question, with a new function")),
+  concept("F6", 3, ["4-534", "4-535"]),
+  concept("F6", 4, ["4-525", "F6-v3"]),
 
   // F7: optimization
-  exam("F7", 1, ["F7-v2", "F7-v3"], undefined, modeledOn(3)),
+  exam("F7", 1, ["F7-v2", "F7-v3"], undefined, modeledOn("Part III, Problem 3")),
   exam("F7", 2, ["4-534"], num("45000")),
   exam("F7", 3, ["F7-v2", "4-534"], num("128")),
   exam("F7", 4, ["F7-v2"], num("sqrt(11)/2")),
@@ -281,6 +367,15 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F8", 2, ["5-443", "F8-e4r4"], num("1")),
   exam("F8", 3, ["5-447", "F8-e4r5"], num("1/3")),
   exam("F8", 4, ["5-462", "5-463"]),
+  exam("F8", 5, ["5-443", "5-444"]),
+  exam("F8", 6, ["5-463", "5-462"]),
+  exam("F8", 7, ["4-546", "F8-v1"]),
+  exam("F8", 8, ["4-545", "4-546"]),
+  graph("F8", 1, ["5-447", "F8-e4r5"]),
+  concept("F8", 1, ["5-459", "5-462"]),
+  concept("F8", 2, ["5-443", "5-444"]),
+  concept("F8", 3, ["5-462", "F8-v4"]),
+  concept("F8", 4, ["5-455", "5-456"]),
 
   // F9: substitution, logs, inverse trig, area between curves (Exam 4 review, Problems 12–23)
   e4("F9", 12, ["5-448"]),
@@ -300,6 +395,7 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   exam("F9", 3, ["3-376", "5-451"], num("ln(4)")),
   exam("F9", 4, ["5-447"], num("9")),
   exam("F9", 5, ["F9-v4", "5-451"], num("3/2-ln(2)")),
+  exam("F9", 6, ["F9-v4", "5-447"]),
 
   // F10: true or false, ten statements per chapter (Chapter 2: 1–10, 3: 11–20, 4: 21–30, 5: 31–40)
   statement(1, false, ["2-208", "2-212"]),
@@ -342,7 +438,9 @@ export const FINAL_TEST_ITEMS: FinalItem[] = [
   statement(38, false, ["5-462", "5-463"]),
   statement(39, true, ["5-450"]),
   statement(40, false, ["5-448", "5-450"]),
-];
+  // Added with the practice finals: concavity (Chapter 4).
+  statement(41, true, ["4-535", "4-537"]),
+]);
 
 /**
  * The Final Exam Test's own sections (preparation final, kind "test"). Skill tags are this site's.
@@ -362,6 +460,7 @@ export const FINAL_TEST_SECTIONS: SectionSeed[] = [
       { id: "squeeze", label: "The squeeze theorem" },
       { id: "continuity", label: "Continuity" },
       { id: "ivt", label: "The Intermediate Value Theorem" },
+      { id: "graphs", label: "Limits and continuity from a graph or a table" },
     ],
   },
   {
@@ -389,6 +488,7 @@ export const FINAL_TEST_SECTIONS: SectionSeed[] = [
       { id: "differentiability", label: "Differentiability" },
       { id: "tangent-lines", label: "Tangent lines" },
       { id: "rates", label: "Rates of change and motion" },
+      { id: "derivative-graphs", label: "Graphs of f and f′" },
     ],
   },
   {
@@ -406,6 +506,7 @@ export const FINAL_TEST_SECTIONS: SectionSeed[] = [
       { id: "log-diff", label: "Logarithmic differentiation" },
       { id: "inverse-functions", label: "Derivatives of inverse functions" },
       { id: "higher-order", label: "Higher derivatives" },
+      { id: "product-quotient", label: "The product and quotient rules" },
     ],
   },
   {
@@ -511,6 +612,8 @@ export const FINAL_TEST: TestDef = {
   ownProblem: (id) => /^F(?:[1-9]|10)-/.test(id),
   topicOfRegular: finalTopicOfRegular,
   borrows: { prep: "exam4", topic: (t) => EXAM4_TO_FINAL[t] ?? null },
+  // The practice finals: Exam 3's three parts at twice the size (content/final-blueprint.ts).
+  papers: { parts: FINAL_PARTS, slots: FINAL_SLOTS, concepts: FINAL_CONCEPTS, finals: PRACTICE_FINALS },
   text: {
     intro:
       "Here are your instructor's Exam 1 and Exam 4 review problems, harder exam-style problems on all four chapters and a true/false section, each with a walk-through for when you're stuck.",

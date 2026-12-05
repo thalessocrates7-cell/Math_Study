@@ -45,14 +45,29 @@ export type PlotSpec = {
   xMax: number;
   yMin: number;
   yMax: number;
-  /** One or more polylines (sampled curves or piecewise-linear graphs). shade: fill to the x-axis. */
-  curves: Array<{ points: Array<[number, number]>; label?: string; shade?: boolean }>;
+  /**
+   * One or more polylines (sampled curves or piecewise-linear graphs). shade: fill to the x-axis.
+   * dashed: a second curve drawn dashed (a model answer next to the given graph, say).
+   */
+  curves: Array<{ points: Array<[number, number]>; label?: string; shade?: boolean; dashed?: boolean }>;
   /** "equal" keeps 1 unit the same length on both axes (circles look round). Default: 0.6 height/width. */
   aspect?: "equal" | number;
   /** Riemann-sum rectangles: left edge x, width w, height h. */
   rects?: Array<{ x: number; w: number; h: number }>;
   /** Marked points (e.g. given data points). */
   dots?: Array<[number, number]>;
+  /** Points on the graph, drawn filled (the function's value there). */
+  closedDots?: Array<[number, number]>;
+  /** Holes in the graph, drawn hollow (the graph leaves this point out). */
+  openDots?: Array<[number, number]>;
+  /** Dashed vertical lines at these x: asymptotes and guides. */
+  vLines?: number[];
+  /** Dashed horizontal lines at these y. */
+  hLines?: number[];
+  /** Words on the graph ("y = f(x)", a point's coordinates). */
+  labels?: Array<{ x: number; y: number; text: string; anchor?: "start" | "middle" | "end" }>;
+  /** Named places on the x-axis (a, b, c, ...), marked under the axis like the instructor's graphs. */
+  xNames?: Array<{ x: number; name: string }>;
   xTicks?: number[];
   yTicks?: number[];
   /** Required text alternative describing everything the figure shows. */

@@ -1,9 +1,100 @@
-import { sectionProblems, t } from "../helpers";
+import { sample, sampleWithin, sectionProblems, t } from "../helpers";
+import type { PlotSpec } from "../types";
 
 // Final Exam Test, F1: limits and continuity.
 // e1r2–e1r11 are Problems 2–11 of the instructor's "Review Problems for Exam #1", copied word for
 // word (source "professor"); hints and worked solutions are original. The v-problems are original
-// exam-style problems.
+// exam-style problems, the g-problems read a graph or a table (for the practice finals' Part II),
+// and the c-problems are short "explain" questions (Part I).
+
+const ticks = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+/** g1: a jump at −1, a hole at 1 (with f(1) = 4) and a vertical asymptote at 3. */
+const G1: PlotSpec = {
+  xMin: -4.5,
+  xMax: 5.5,
+  yMin: -2,
+  yMax: 6,
+  curves: [
+    { points: sample((x) => x + 3, -4, -1, 2) },
+    { points: sample((x) => x + 1, -1, 2, 2) },
+    { points: sampleWithin((x) => 2 + 1 / (3 - x), 2, 2.999, -2, 6) },
+    { points: sampleWithin((x) => 2 + 1 / (x - 3), 3.001, 5, -2, 6) },
+  ],
+  closedDots: [
+    [-4, -1],
+    [-1, 0],
+    [1, 4],
+    [5, 2.5],
+  ],
+  openDots: [
+    [-1, 2],
+    [1, 2],
+  ],
+  vLines: [3],
+  xTicks: ticks(-4, 5),
+  yTicks: ticks(-2, 6),
+  alt: "The graph of f from x = −4 to x = 5. A line rises from the filled point (−4, −1) to an open circle at (−1, 2). At x = −1 the graph jumps down to the filled point (−1, 0), then a line rises through (0, 1) to (2, 3), with an open circle at (1, 2) and a separate filled point at (1, 4). From (2, 3) the graph curves upward without bound as x approaches 3 from the left. There is a dashed vertical line at x = 3. Right of 3, the graph comes down from very high values and levels off, ending at the filled point (5, 2.5).",
+};
+
+/** g2: f → ∞ on both sides of −2; f → −∞ as x → 2⁻ and ∞ as x → 2⁺. */
+const G2: PlotSpec = {
+  xMin: -5,
+  xMax: 5,
+  yMin: -5,
+  yMax: 6,
+  curves: [
+    { points: sampleWithin((x) => 1 / (x + 2) ** 2, -5, -2.001, -5, 6) },
+    { points: sampleWithin((x) => 1 / (x + 2) ** 2 - 1 / (2 - x), -1.999, 1.999, -5, 6) },
+    { points: sampleWithin((x) => 1 / (x - 2), 2.001, 5, -5, 6) },
+  ],
+  vLines: [-2, 2],
+  xTicks: ticks(-5, 5),
+  yTicks: ticks(-5, 6),
+  alt: "The graph of f from x = −5 to x = 5 with dashed vertical lines at x = −2 and x = 2. Left of −2 the graph rises slowly from near 0 and shoots up without bound as x approaches −2. Just right of −2 the graph comes down from very high values, crosses the x-axis near x = −0.4, passes through (0, −0.25) and drops without bound as x approaches 2 from the left. Right of 2 the graph comes down from very high values toward the x-axis, reaching about 0.33 at x = 5.",
+};
+
+/** g3: the table's values, plotted. */
+const G3_X = [1.9, 1.99, 1.999, 2.001, 2.01, 2.1];
+const G3_Y = [0.256, 0.2506, 0.2501, 0.2499, 0.2494, 0.2435];
+const G3: PlotSpec = {
+  xMin: 1.85,
+  xMax: 2.15,
+  yMin: 0.24,
+  yMax: 0.26,
+  curves: [],
+  dots: G3_X.map((x, i) => [x, G3_Y[i]] as [number, number]),
+  vLines: [2],
+  xTicks: [1.9, 2, 2.1],
+  yTicks: [0.24, 0.25, 0.26],
+  alt: "The six values from the table plotted as points: (1.9, 0.2560), (1.99, 0.2506), (1.999, 0.2501) on the left of a dashed vertical line at x = 2, and (2.001, 0.2499), (2.01, 0.2494), (2.1, 0.2435) on its right. The points close in on the same height from both sides.",
+};
+
+/** g4: a hole at x = 1 with f(1) = 1, and a jump at x = 3. */
+const G4: PlotSpec = {
+  xMin: -3.5,
+  xMax: 4.5,
+  yMin: -1.5,
+  yMax: 4,
+  curves: [
+    { points: sample((x) => x + 2, -3, 1, 2) },
+    { points: sample((x) => 4 - x, 1, 3, 2) },
+    { points: sample((x) => x - 1, 3, 4, 2) },
+  ],
+  closedDots: [
+    [-3, -1],
+    [1, 1],
+    [3, 2],
+    [4, 3],
+  ],
+  openDots: [
+    [1, 3],
+    [3, 1],
+  ],
+  xTicks: ticks(-3, 4),
+  yTicks: ticks(-1, 4),
+  alt: "The graph of f from x = −3 to x = 4. A line rises from the filled point (−3, −1) through (−2, 0) to an open circle at (1, 3). The value at x = 1 is the separate filled point (1, 1). From the open circle at (1, 3) a line falls to an open circle at (3, 1). At x = 3 the graph is the filled point (3, 2), and a line rises from there to the filled point (4, 3).",
+};
 
 export default sectionProblems("F1", [
   {
@@ -271,5 +362,181 @@ $$\lim_{\theta\to0}\frac{1-\cos\theta}{\theta\sin\theta}$$`,
       { kind: "value", expr: "1**5 - 3*1 + 1", value: "-1" },
       { kind: "value", expr: "2**5 - 3*2 + 1", value: "27" },
     ],
+  },
+  {
+    n: "v5", d: "C", c: ["limit-laws"],
+    q: t`Find the limit.
+$$\lim_{x\to2}\frac{\dfrac{1}{x+2}-\dfrac14}{x^2-4}$$`,
+    hints: [
+      t`Plugging in gives $\frac00$. Combine the two fractions on top over the common denominator $4(x+2)$.`,
+      t`Factor $x^2-4=(x-2)(x+2)$ and notice that $2-x=-(x-2)$.`,
+    ],
+    a: t`$-\dfrac1{64}$`,
+    steps: [
+      ["Combine the top", t`$\dfrac1{x+2}-\dfrac14=\dfrac{4-(x+2)}{4(x+2)}=\dfrac{2-x}{4(x+2)}$`],
+      ["Divide", t`$\dfrac{2-x}{4(x+2)}\cdot\dfrac1{(x-2)(x+2)}=\dfrac{-(x-2)}{4(x+2)^2(x-2)}=\dfrac{-1}{4(x+2)^2}$ for $x\ne2$.`],
+      ["Limit", t`$\displaystyle\lim_{x\to2}\frac{-1}{4(x+2)^2}=\frac{-1}{4\cdot16}=-\frac1{64}$`],
+    ],
+    check: { kind: "value", expr: "limit((1/(x + 2) - 1/4)/(x**2 - 4), x, 2)", value: "-1/64" },
+  },
+
+  // ---------- Graphs and tables (practice finals, Part II) ----------
+  {
+    n: "g1", d: "C", c: ["graphs", "continuity"],
+    q: t`The graph of $f$ is shown.
+
+(a) At which numbers in $(-4,5)$ is $f$ discontinuous?
+
+(b) For each one, say which condition in the definition of continuity fails, and whether the discontinuity is a jump, removable or infinite.`,
+    figure: G1,
+    hints: [
+      t`Look for breaks: a jump, a hole, or a place where the graph shoots off to infinity.`,
+      t`$f$ is continuous at $a$ when $f(a)$ is defined, $\displaystyle\lim_{x\to a}f(x)$ exists, and the two are equal. At each break, find the first condition that fails.`,
+    ],
+    a: t`$f$ is discontinuous at $x=-1$, $x=1$ and $x=3$.
+At $x=-1$: a jump. The left-hand limit is $2$ and the right-hand limit is $0$, so $\displaystyle\lim_{x\to-1}f(x)$ doesn't exist.
+At $x=1$: removable. $\displaystyle\lim_{x\to1}f(x)=2$ but $f(1)=4$, so the limit and the value differ.
+At $x=3$: infinite. $f(3)$ is not defined, and $f(x)\to\infty$ as $x\to3$.`,
+    steps: [
+      ["Find the breaks", t`Reading left to right, the graph breaks at $x=-1$ (it jumps), at $x=1$ (a hole, with the point drawn above it) and at $x=3$ (the dashed asymptote). At $x=2$ the two pieces meet at $(2,3)$, so there is no break there.`],
+      ["x = −1", t`$\displaystyle\lim_{x\to-1^-}f(x)=2$ (the open circle) and $\displaystyle\lim_{x\to-1^+}f(x)=0=f(-1)$. The one-sided limits differ, so the limit doesn't exist: a jump discontinuity.`],
+      ["x = 1", t`From both sides $f(x)\to2$, so $\displaystyle\lim_{x\to1}f(x)=2$. But the filled point says $f(1)=4\ne2$. The third condition fails: a removable discontinuity (redefining $f(1)=2$ would fix it).`],
+      ["x = 3", t`$f(3)$ is not defined (the first condition fails), and $f(x)\to\infty$ from both sides: an infinite discontinuity, with vertical asymptote $x=3$.`],
+    ],
+    check: [
+      { kind: "manual", note: "Read from the drawn graph: pieces x + 3 on [−4, −1), x + 1 on [−1, 2] with f(1) = 4, 2 + 1/|3 − x| on [2, 3) ∪ (3, 5]." },
+      { kind: "value", expr: "-1 + 3", value: "2" },
+      { kind: "value", expr: "2 + 1/(3 - 2)", value: "2 + 1" },
+    ],
+  },
+  {
+    n: "g2", d: "C", c: ["graphs", "one-sided"],
+    q: t`The graph of $f$ is shown. Find each limit. Write $\infty$ or $-\infty$ where that applies, or explain why the limit does not exist.
+
+(a) $\displaystyle\lim_{x\to-2^-}f(x)$ (b) $\displaystyle\lim_{x\to-2^+}f(x)$ (c) $\displaystyle\lim_{x\to-2}f(x)$
+
+(d) $\displaystyle\lim_{x\to2^-}f(x)$ (e) $\displaystyle\lim_{x\to2^+}f(x)$ (f) $\displaystyle\lim_{x\to2}f(x)$
+
+(g) Give the equations of the vertical asymptotes of $f$.`,
+    figure: G2,
+    hints: [
+      t`Near each dashed line, follow the graph from the left and then from the right: does it go up ($\infty$) or down ($-\infty$)?`,
+      t`A two-sided limit is $\infty$ only when both sides go to $\infty$.`,
+    ],
+    a: t`(a) $\infty$ (b) $\infty$ (c) $\infty$ (d) $-\infty$ (e) $\infty$ (f) Does not exist: $f\to-\infty$ from the left and $f\to\infty$ from the right. (g) $x=-2$ and $x=2$.`,
+    steps: [
+      ["At x = −2", t`On both sides the graph shoots up. So $\displaystyle\lim_{x\to-2^-}f(x)=\infty$, $\displaystyle\lim_{x\to-2^+}f(x)=\infty$, and since the two sides agree, $\displaystyle\lim_{x\to-2}f(x)=\infty$.`],
+      ["At x = 2", t`From the left the graph drops: $\displaystyle\lim_{x\to2^-}f(x)=-\infty$. From the right it shoots up: $\displaystyle\lim_{x\to2^+}f(x)=\infty$. The sides disagree, so $\displaystyle\lim_{x\to2}f(x)$ does not exist (it is not $\infty$ and not $-\infty$).`],
+      ["Asymptotes", t`$x=a$ is a vertical asymptote when $f\to\pm\infty$ from at least one side. Both $x=-2$ and $x=2$ qualify.`],
+    ],
+    check: [
+      { kind: "manual", note: "Read from the drawn graph: 1/(x + 2)² left of −2, 1/(x + 2)² − 1/(2 − x) on (−2, 2), 1/(x − 2) right of 2." },
+      { kind: "value", expr: "1/(0 + 2)**2 - 1/(2 - 0)", value: "-1/4" },
+    ],
+  },
+  {
+    n: "g3", d: "C", c: ["graphs", "limit-laws"],
+    q: t`The table gives values of $f(x)=\dfrac{\sin(x-2)}{x^2-4}$, rounded to four decimal places. The graph shows the same values.
+
+| $x$ | $1.9$ | $1.99$ | $1.999$ | $2.001$ | $2.01$ | $2.1$ |
+| $f(x)$ | $0.2560$ | $0.2506$ | $0.2501$ | $0.2499$ | $0.2494$ | $0.2435$ |
+
+(a) Use the table to estimate $\displaystyle\lim_{x\to2}f(x)$.
+
+(b) Find the limit exactly, and explain why the table agrees with it.`,
+    figure: G3,
+    hints: [
+      t`Read the values as $x$ gets close to $2$ from each side. What number are both sides closing in on?`,
+      t`For (b): $x^2-4=(x-2)(x+2)$. Split off $\dfrac{\sin(x-2)}{x-2}$ and use $\displaystyle\lim_{\theta\to0}\frac{\sin\theta}{\theta}=1$ with $\theta=x-2$.`,
+    ],
+    a: t`(a) About $0.25$: from both sides the values close in on $0.25$. (b) $\dfrac14$. $\dfrac{\sin(x-2)}{x^2-4}=\dfrac{\sin(x-2)}{x-2}\cdot\dfrac1{x+2}\to1\cdot\dfrac14$, and $\dfrac14=0.25$ is the number the table approaches.`,
+    steps: [
+      ["Read the table", t`From the left: $0.2560$, $0.2506$, $0.2501$. From the right: $0.2499$, $0.2494$, $0.2435$. Both sides approach $0.25$, so the limit is about $0.25$.`],
+      ["Factor", t`$\dfrac{\sin(x-2)}{x^2-4}=\dfrac{\sin(x-2)}{(x-2)(x+2)}=\dfrac{\sin(x-2)}{x-2}\cdot\dfrac1{x+2}$`],
+      ["Limit", t`As $x\to2$, $\theta=x-2\to0$, so $\dfrac{\sin(x-2)}{x-2}\to1$, and $\dfrac1{x+2}\to\dfrac14$. The limit is $1\cdot\dfrac14=\dfrac14=0.25$, which is what the table shows.`],
+    ],
+    check: { kind: "value", expr: "limit(sin(x - 2)/(x**2 - 4), x, 2)", value: "1/4" },
+  },
+  {
+    n: "g4", d: "C", c: ["graphs", "one-sided"],
+    q: t`The graph of $f$ is shown. Find each value, or explain why it does not exist.
+
+(a) $\displaystyle\lim_{x\to1^-}f(x)$ (b) $\displaystyle\lim_{x\to1^+}f(x)$ (c) $\displaystyle\lim_{x\to1}f(x)$ (d) $f(1)$
+
+(e) $\displaystyle\lim_{x\to3^-}f(x)$ (f) $\displaystyle\lim_{x\to3^+}f(x)$ (g) $\displaystyle\lim_{x\to3}f(x)$`,
+    figure: G4,
+    hints: [
+      t`A limit is the height the graph approaches, which can be an open circle. The value $f(a)$ is the filled point.`,
+      t`The two-sided limit exists only when the left- and right-hand limits are equal.`,
+    ],
+    a: t`(a) $3$ (b) $3$ (c) $3$ (d) $1$ (e) $1$ (f) $2$ (g) Does not exist: the left-hand limit $1$ and the right-hand limit $2$ differ.`,
+    steps: [
+      ["At x = 1", t`From both sides the graph heads to the open circle at $(1,3)$, so both one-sided limits are $3$ and $\displaystyle\lim_{x\to1}f(x)=3$. The filled point is lower: $f(1)=1$. The limit doesn't care about $f(1)$.`],
+      ["At x = 3", t`From the left the falling line heads to the open circle at $(3,1)$: the left-hand limit is $1$. From the right the graph starts at the filled point $(3,2)$: the right-hand limit is $2$.`],
+      ["Conclusion", t`$1\ne2$, so $\displaystyle\lim_{x\to3}f(x)$ does not exist.`],
+    ],
+    check: [
+      { kind: "manual", note: "Read from the drawn graph: x + 2 on [−3, 1), f(1) = 1, 4 − x on (1, 3), x − 1 on [3, 4]." },
+      { kind: "value", expr: "1 + 2", value: "4 - 1" },
+    ],
+  },
+
+  // ---------- Conceptual questions (practice finals, Part I) ----------
+  {
+    n: "c1", d: "C", c: ["ivt"],
+    q: t`Let $f(x)=\dfrac1{x-1}$. Then $f(0)=-1<0$ and $f(2)=1>0$, but there is no number $c$ in $(0,2)$ with $f(c)=0$. Does this contradict the Intermediate Value Theorem? Explain.`,
+    hints: [t`What does the Intermediate Value Theorem assume about $f$ on $[0,2]$? Check that assumption at every point of the interval.`],
+    a: t`No. The Intermediate Value Theorem only applies when $f$ is continuous on the whole closed interval $[0,2]$. This $f$ is not defined at $x=1$ (it has a vertical asymptote there), so it is not continuous on $[0,2]$, and the theorem promises nothing.`,
+    steps: [
+      ["The hypothesis", t`The Intermediate Value Theorem: if $f$ is continuous on $[a,b]$ and $N$ is between $f(a)$ and $f(b)$, then $f(c)=N$ for some $c$ in $(a,b)$.`],
+      ["Check it", t`$f(x)=\dfrac1{x-1}$ is undefined at $x=1$, which is inside $[0,2]$. So $f$ is not continuous on $[0,2]$.`],
+      ["Conclude", t`The hypothesis fails, so the theorem says nothing about this $f$: no contradiction. (The graph jumps from $-\infty$ to $\infty$ at $x=1$ without crossing $0$.)`],
+    ],
+    check: [
+      { kind: "manual", note: "The hypothesis of the IVT (continuity on [0, 2]) fails at x = 1." },
+      { kind: "value", expr: "1/(0 - 1)", value: "-1" },
+      { kind: "value", expr: "1/(2 - 1)", value: "1" },
+    ],
+  },
+  {
+    n: "c2", d: "C", c: ["continuity"],
+    q: t`Let
+$$f(x)=\begin{cases}\dfrac{x^2-9}{x-3}, & x\ne3\\[4pt] 5, & x=3.\end{cases}$$
+$f$ is not continuous at $x=3$. Which condition in the definition of continuity fails? Explain.`,
+    hints: [t`Check the three conditions in order: is $f(3)$ defined? Does $\displaystyle\lim_{x\to3}f(x)$ exist? Are they equal?`],
+    a: t`The third condition. $f(3)=5$ is defined, and $\displaystyle\lim_{x\to3}\frac{x^2-9}{x-3}=\lim_{x\to3}(x+3)=6$ exists, but $6\ne5$: the limit does not equal the value. (It is a removable discontinuity.)`,
+    steps: [
+      ["Condition 1", t`$f(3)=5$: defined.`],
+      ["Condition 2", t`For $x\ne3$, $\dfrac{x^2-9}{x-3}=\dfrac{(x-3)(x+3)}{x-3}=x+3$, so $\displaystyle\lim_{x\to3}f(x)=6$: the limit exists.`],
+      ["Condition 3", t`$\displaystyle\lim_{x\to3}f(x)=6\ne5=f(3)$. This is the condition that fails.`],
+    ],
+    check: { kind: "value", expr: "limit((x**2 - 9)/(x - 3), x, 3)", value: "6" },
+  },
+  {
+    n: "c3", d: "C", c: ["one-sided"],
+    q: t`Explain why $\displaystyle\lim_{x\to2}\frac{|x-2|}{x-2}$ does not exist.`,
+    hints: [t`Simplify $|x-2|$ separately for $x>2$ and for $x<2$.`],
+    a: t`For $x>2$, $|x-2|=x-2$, so the quotient is $1$; for $x<2$, $|x-2|=-(x-2)$, so the quotient is $-1$. The right-hand limit is $1$ and the left-hand limit is $-1$. They differ, so the limit does not exist. (It is a jump, not an infinite limit.)`,
+    steps: [
+      ["Right side", t`$x>2$: $\dfrac{|x-2|}{x-2}=\dfrac{x-2}{x-2}=1$, so $\displaystyle\lim_{x\to2^+}=1$.`],
+      ["Left side", t`$x<2$: $\dfrac{|x-2|}{x-2}=\dfrac{-(x-2)}{x-2}=-1$, so $\displaystyle\lim_{x\to2^-}=-1$.`],
+      ["Conclude", t`A two-sided limit exists only when the one-sided limits agree. $1\ne-1$, so it does not exist.`],
+    ],
+    check: [
+      { kind: "value", expr: "limit(Abs(x - 2)/(x - 2), x, 2, '+')", value: "1" },
+      { kind: "value", expr: "limit(Abs(x - 2)/(x - 2), x, 2, '-')", value: "-1" },
+    ],
+  },
+  {
+    n: "c4", d: "C", c: ["one-sided"],
+    q: t`Is the line $x=-2$ a vertical asymptote of $f(x)=\dfrac{x^2+5x+6}{x^2-4}$? Explain.`,
+    hints: [t`A zero in the denominator is not enough. Factor the top and the bottom, and find $\displaystyle\lim_{x\to-2}f(x)$.`],
+    a: t`No. $f(x)=\dfrac{(x+2)(x+3)}{(x+2)(x-2)}=\dfrac{x+3}{x-2}$ for $x\ne-2$, so $\displaystyle\lim_{x\to-2}f(x)=\dfrac{1}{-4}=-\dfrac14$, a finite number. The graph has a hole at $\left(-2,-\frac14\right)$, not an asymptote. (The vertical asymptote is $x=2$.)`,
+    steps: [
+      ["Factor", t`$x^2+5x+6=(x+2)(x+3)$ and $x^2-4=(x+2)(x-2)$.`],
+      ["Limit", t`For $x\ne-2$, $f(x)=\dfrac{x+3}{x-2}$, so $\displaystyle\lim_{x\to-2}f(x)=\frac{-2+3}{-2-2}=-\frac14$.`],
+      ["Conclude", t`$x=a$ is a vertical asymptote only if $f\to\pm\infty$ from at least one side. Here $f\to-\frac14$, so $x=-2$ is not one: it is a hole.`],
+    ],
+    check: { kind: "value", expr: "limit((x**2 + 5*x + 6)/(x**2 - 4), x, -2)", value: "-1/4" },
   },
 ]);
