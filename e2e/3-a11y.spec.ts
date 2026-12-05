@@ -30,6 +30,14 @@ const STUDENT = [
   "/final-exam/practice/3-390",
   "/final-exam/practice/3-388",
   "/final-exam/plan?section=3&level=core",
+  // The Final Exam Test: its hub, an Exam 1 review problem, a walk-through step, an exam-style problem
+  // modeled on Exam 3, a true/false statement and the mock exam's start page.
+  "/final-exam/test",
+  "/final-exam/practice/F1-e1r9?x=1",
+  "/final-exam/practice/2-226?w=F1-e1r9&k=0",
+  "/final-exam/practice/F6-v1?x=1",
+  "/final-exam/practice/F10-tf10?x=1",
+  "/final-exam/test/mock",
 ];
 const ADMIN = ["/admin/dashboard", "/admin/students", "/admin/problems", "/admin/problems/5.2-72", "/admin/plan", "/admin/settings"];
 const SHOTS = "test-results/shots-e2e";

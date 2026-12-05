@@ -34,6 +34,8 @@ test("Final Exam sits directly under Settings, opens its own pages, and Integrat
   await expect(page.getByText("Your cumulative MTH 263 final exam preparation at a glance.")).toBeVisible();
   await expect(side.getByRole("link", { name: /MTH 263 Final Exam/ })).toBeVisible();
   await expect(current(page, ".sidebar")).toHaveText("Dashboard");
+  // Inside the Final Exam, its own practice test takes the Exam 4 Test's place.
+  await expect(side.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Dashboard", "Study Plan", "Review Queue", "My Progress", "Final Exam Test"]);
   await expect(side.getByRole("navigation", { name: "Account" }).getByRole("link")).toHaveText(["Settings", "Integration Review"]);
 
   // The exam card: the Final Exam's date, its time, and a countdown computed from today.

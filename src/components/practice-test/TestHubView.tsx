@@ -54,7 +54,9 @@ function topicOrder(p: Prediction): string[] {
 
 function whyNext(def: TestDef, row: ItemRow, p: Prediction): string {
   const gain = p.gains.find((g) => g.topic === row.item.topic);
-  const where = p.evidenceCount === 0
+  // With no answers yet, the instructor's own problems come first, where the topic has them (the
+  // Final's most valuable topic, differentiation rules, has none: there the points are the reason).
+  const where = p.evidenceCount === 0 && row.item.kind === "review"
     ? def.text.start
     : gain && gain.points >= 1
       ? `${topicShort(def, row.item.topic)} is where the most points are right now (about ${Math.round(gain.points)} if you master it).`

@@ -25,7 +25,8 @@ import { itemLabel, nextInTest, parseTestContext, testHref, walkHref } from "../
 import { resolveTestSettings } from "../src/lib/test-settings";
 import { loadStudentModel } from "../src/server/model";
 import { openAttempt, rateAttempt } from "../src/server/practice";
-import { getTestSettings, loadEvidence, loadTestOverview, openMock, pickNextBest, saveTestSettings, startMock } from "../src/server/practice-test";
+import { predict } from "../src/lib/predictor";
+import { getTestSettings, loadEvidence, loadTestOverview, openMock, pickNextBest, profileFor, saveTestSettings, startMock } from "../src/server/practice-test";
 import { findOrCreateStudent } from "../src/server/students";
 import { keyAgrees } from "./key-agrees";
 
@@ -195,6 +196,30 @@ describe("Final Exam Test navigation", () => {
     expect(itemLabel(item("F9-e4r17")!)).toBe("Exam 4 review 17");
     expect(itemLabel(item("F4-v10")!)).toBe("Exam-style 10");
     expect(itemLabel(item("F10-tf40")!)).toBe("True or false 40");
+  });
+});
+
+describe("the Final's predictor", () => {
+  it("starts from the Exam 4 Test's earlier scores until the student saves the Final's own", () => {
+    const exam4 = { pastScores: [81, null, 74] };
+    expect(profileFor(FT, { id: "s", testProfile: exam4, finalTestProfile: null })).toEqual({ pastScores: [81, null, 74, null] });
+    expect(profileFor(FT, { id: "s", testProfile: null, finalTestProfile: {} })).toEqual({});
+    const own = { pastScores: [81, 70, 74, 88], sleepHours: 7, updatedAt: "2026-12-05T18:00:00Z" };
+    expect(profileFor(FT, { id: "s", testProfile: exam4, finalTestProfile: own })).toEqual(own);
+    // The Exam 4 Test never reads the Final's.
+    expect(profileFor(E4, { id: "s", testProfile: exam4, finalTestProfile: own })).toEqual(exam4);
+  });
+
+  it("sends a new student to the most valuable topic first, with the instructor's problem first where it has one", () => {
+    const rows = (def: typeof FT) => def.items.map((i) => ({ item: i, problem: byId.get(i.id)!, status: "new" as const, lastAt: null }));
+    const firstPick = (def: typeof FT) => {
+      const p = predict({ def, evidence: [], profile: {}, exam: { minutes: 120, problems: 10, tf: 8, tfShare: 0.15 }, seed: "new" });
+      const order = [...new Set([...p.gains.map((g) => g.topic), ...p.byTopic.map((t) => t.topic)])];
+      return pickNextBest(rows(def) as never, order)!.item;
+    };
+    // Differentiation rules gets two of a full final's ten problems, and has no review-sheet problems.
+    expect(firstPick(FT)).toMatchObject({ id: "F4-v1", kind: "exam" });
+    expect(firstPick(E4).kind).toBe("review");
   });
 });
 
