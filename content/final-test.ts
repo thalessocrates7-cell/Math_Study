@@ -1,5 +1,5 @@
-import { EXAM4_TEST, QUICK_MOCK, topicOfRegular as exam4TopicOfRegular } from "./exam-4-test";
-import { sheetNote, type TestDef, type TestItem, type TestTopic } from "./practice-test";
+import { EXAM4_TEST, QUICK_MOCK, TEST_ITEMS as EXAM4_ITEMS, topicOfRegular as exam4TopicOfRegular } from "./exam-4-test";
+import { fn, num, sheetNote, tf, type AnswerKey, type TestDef, type TestItem, type TestTopic } from "./practice-test";
 import type { SectionSeed } from "./types";
 
 /**
@@ -133,8 +133,216 @@ export function finalTopicOfRegular(sectionId: string, concepts: readonly string
   return t ? EXAM4_TO_FINAL[t] : null;
 }
 
-/** Every item, in the order the test page lists them: topic by topic, the instructor's problems first. */
-export const FINAL_TEST_ITEMS: Array<TestItem & { topic: FinalTopicId }> = [];
+type FinalItem = TestItem & { topic: FinalTopicId };
+
+const ORIGINAL_HELP = "Hints and worked solutions are original to this site.";
+
+/** Problem `sheet` of the instructor's Exam 1 review sheet, copied word for word (F1–F3). */
+const e1 = (topic: FinalTopicId, sheet: number, walk: string[], key?: AnswerKey): FinalItem => ({
+  id: `${topic}-e1r${sheet}`,
+  topic,
+  kind: "review",
+  sheet,
+  sheetName: E1,
+  walk,
+  ...(key ? { key } : {}),
+  credit: `From the instructor's Review Problems for Exam #1 (Problem ${sheet}). ${ORIGINAL_HELP}`,
+});
+
+/**
+ * Problem `sheet` of the instructor's Exam 4 review sheet (F8–F9), a copy of the Exam 4 Test's problem
+ * (content/problems/exam4-sheet.ts). Its answer key is the Exam 4 Test's, so the two can't disagree.
+ */
+const e4 = (topic: FinalTopicId, sheet: number, walk: string[]): FinalItem => {
+  const from = EXAM4_ITEMS.find((i) => i.kind === "review" && i.sheet === sheet);
+  if (!from) throw new Error(`The Exam 4 Test has no review item for sheet problem ${sheet}`);
+  const book = /^(\d+\.\d+)-(\d+)$/.exec(from.id);
+  return {
+    id: `${topic}-e4r${sheet}`,
+    topic,
+    kind: "review",
+    sheet,
+    sheetName: E4,
+    walk,
+    ...(from.key ? { key: from.key } : {}),
+    credit: book
+      ? `Problem ${sheet} of the instructor's Review Problems for Exam #4, adapted from OpenStax Calculus Volume 1, Section ${book[1]}, Exercise ${book[2]} (CC BY-NC-SA 4.0).`
+      : `From the instructor's Review Problems for Exam #4 (Problem ${sheet}). ${ORIGINAL_HELP}`,
+  };
+};
+
+/** Exam-style problem `n` of a topic (an original, harder problem in the instructor's style). */
+const exam = (topic: FinalTopicId, n: number, walk: string[], key?: AnswerKey, credit?: string): FinalItem => ({
+  id: `${topic}-v${n}`,
+  topic,
+  kind: "exam",
+  walk,
+  ...(key ? { key } : {}),
+  ...(credit ? { credit } : {}),
+});
+
+/** An exam-style problem built on one of Exam 3's problems (the owner's photographed exam). */
+const modeledOn = (problem: number) => `Modeled on Problem ${problem} of Exam 3: the same setup, with new numbers. Original to this site.`;
+
+/** True/false statement `n`, and whether it is true. */
+const statement = (n: number, truth: boolean, walk: string[]): FinalItem => ({ id: `F10-tf${n}`, topic: "F10", kind: "tf", walk, key: tf(truth) });
+
+/**
+ * Every item, in the order the test page lists them: topic by topic, the instructor's problems first.
+ * Walk-throughs use the Final Exam's own chapter questions (2-208 … 5-463), easiest first, or this
+ * test's easier items where the chapter questions don't cover a skill.
+ */
+export const FINAL_TEST_ITEMS: FinalItem[] = [
+  // F1: limits and continuity (Exam 1 review, Problems 2–11)
+  e1("F1", 2, ["2-213", "2-219", "2-216"]),
+  e1("F1", 3, ["2-214", "2-215"], num("-1/2")),
+  e1("F1", 4, ["2-223", "2-224"], num("0")),
+  e1("F1", 5, ["2-221", "2-220"], num("sqrt(3)/3")),
+  e1("F1", 6, ["2-212", "2-214"], num("2")),
+  e1("F1", 7, ["2-212", "2-226"], num("2")),
+  e1("F1", 8, ["2-225", "2-226"]),
+  e1("F1", 9, ["2-226", "2-227"], num("-1/2")),
+  e1("F1", 10, ["2-230"]),
+  e1("F1", 11, ["2-217", "2-222", "2-216"]),
+  exam("F1", 1, ["2-221", "F1-e1r5"], num("1/36")),
+  exam("F1", 2, ["F1-e1r9", "2-226", "2-227"]),
+  exam("F1", 3, ["2-216", "F1-e1r2"], num("1/2")),
+  exam("F1", 4, ["2-230", "F1-e1r10"]),
+
+  // F2: the precise definition (Exam 1 review, Problem 1)
+  e1("F2", 1, ["2-228"]),
+  exam("F2", 1, ["F2-e1r1", "2-228"]),
+  exam("F2", 2, ["2-228", "2-229"]),
+  exam("F2", 3, ["F2-e1r1", "2-228"], num("0.39")),
+  exam("F2", 4, ["4-539", "F2-v5"], num("17"), modeledOn(5)),
+  exam("F2", 5, ["4-539", "F2-e1r1"], num("52")),
+
+  // F3: the derivative (Exam 1 review, Problems 12–13)
+  e1("F3", 12, ["3-371", "3-372"], fn("1/(2sqrt(x+2))", [-1.5, 3])),
+  e1("F3", 13, ["2-212", "3-370"]),
+  exam("F3", 1, ["3-372", "F3-e1r12"], fn("1/(x+1)^2", [-0.5, 3])),
+  exam("F3", 2, ["3-384", "3-385"], fn("25x-54", [-2, 5])),
+  exam("F3", 3, ["2-226", "3-370"]),
+  exam("F3", 4, ["2-231", "2-232"]),
+  exam("F3", 5, ["3-385", "F3-v2"]),
+
+  // F4: differentiation rules
+  exam("F4", 1, ["3-374", "3-378", "3-375"], fn("24x*sin(4x^2+1)^2*cos(4x^2+1)", [-1, 1])),
+  exam("F4", 2, ["3-376", "3-381"], fn("2x/(x^2+1)-1/(2x-1)", [0.7, 4])),
+  exam("F4", 3, ["3-384", "3-379"], fn("arcsin(x)", [-0.9, 0.9])),
+  exam("F4", 4, ["3-385", "3-380"], fn("-4x/5+14/5", [-2, 4])),
+  exam("F4", 5, ["3-376", "3-383"], fn("x^sqrt(x)*(ln(x)+2)/(2sqrt(x))", [0.3, 4])),
+  exam("F4", 6, ["3-373", "F4-v3"], num("1/5")),
+  exam("F4", 7, ["3-382", "3-383"], fn("4(x+1)e^(2x)", [-2, 1.5])),
+  exam("F4", 8, ["3-374", "3-377"]),
+  exam("F4", 9, ["3-382", "F4-v4"], num("-25/64")),
+  exam("F4", 10, ["3-373", "3-377"], fn("sec(x)*(tan(x)-1)/(1+tan(x))^2", [-0.6, 0.6])),
+
+  // F5: related rates, linear approximation, Newton's method
+  exam("F5", 1, ["3-380", "4-549"], num("5/6", ["-5/6"])),
+  exam("F5", 2, ["F5-v1", "4-549"], num("3/(4pi)", ["-3/(4pi)"])),
+  exam("F5", 3, ["F5-v1", "3-388"], num("36")),
+  exam("F5", 4, ["4-531", "4-532"], num("29.6")),
+  exam("F5", 5, ["4-532", "F5-v4"]),
+  exam("F5", 6, ["4-543", "4-544"], num("161/72")),
+  exam("F5", 7, ["F5-v1", "4-549"], num("65")),
+
+  // F6: extrema, the Mean Value Theorem, graph shape
+  exam("F6", 1, ["4-534", "4-537"], undefined, modeledOn(4)),
+  exam("F6", 2, ["4-534", "4-533"]),
+  exam("F6", 3, ["4-525", "4-533"], num("2sqrt(3)/3")),
+  exam("F6", 4, ["4-539", "4-540"]),
+  exam("F6", 5, ["4-535", "4-537"]),
+  exam("F6", 6, ["4-529", "4-530"]),
+  exam("F6", 7, ["4-539", "4-547"]),
+  exam("F6", 8, ["4-533", "4-538"]),
+
+  // F7: optimization
+  exam("F7", 1, ["F7-v2", "F7-v3"], undefined, modeledOn(3)),
+  exam("F7", 2, ["4-534"], num("45000")),
+  exam("F7", 3, ["F7-v2", "4-534"], num("128")),
+  exam("F7", 4, ["F7-v2"], num("sqrt(11)/2")),
+  exam("F7", 5, ["F7-v2", "4-552"], num("18")),
+  exam("F7", 6, ["F7-v2", "4-534"], num("32")),
+
+  // F8: antiderivatives, Riemann sums, the FTC (Exam 4 review, Problems 1–11)
+  e4("F8", 1, ["4-545", "4-546"]),
+  e4("F8", 2, ["5-443", "5-444"]),
+  e4("F8", 3, ["5-443", "5-445"]),
+  e4("F8", 4, ["5-443", "5-444"]),
+  e4("F8", 5, ["5-447"]),
+  e4("F8", 6, ["5-447", "F8-e4r5"]),
+  e4("F8", 7, ["5-447"]),
+  e4("F8", 8, ["5-447", "5-449"]),
+  e4("F8", 9, ["5-455", "5-456"]),
+  e4("F8", 10, ["5-463", "5-457"]),
+  e4("F8", 11, ["5-447", "F8-v3"]),
+  exam("F8", 1, ["4-545", "4-546"], fn("x^4-cos(2x)+3x+1", [-1.5, 1.5])),
+  exam("F8", 2, ["5-443", "F8-e4r4"], num("1")),
+  exam("F8", 3, ["5-447", "F8-e4r5"], num("1/3")),
+  exam("F8", 4, ["5-462", "5-463"]),
+
+  // F9: substitution, logs, inverse trig, area between curves (Exam 4 review, Problems 12–23)
+  e4("F9", 12, ["5-448"]),
+  e4("F9", 13, ["5-448", "5-449"]),
+  e4("F9", 14, ["5-450", "5-448"]),
+  e4("F9", 15, ["5-450", "5-448"]),
+  e4("F9", 16, ["5-447", "5-448"]),
+  e4("F9", 17, ["3-376", "5-451"]),
+  e4("F9", 18, ["3-376", "F9-e4r17"]),
+  e4("F9", 19, ["3-376", "F9-e4r17"]),
+  e4("F9", 20, ["5-448", "F9-v3"]),
+  e4("F9", 21, ["5-454", "5-453"]),
+  e4("F9", 22, ["5-447", "F9-v4"]),
+  e4("F9", 23, ["F9-v4", "5-449"]),
+  exam("F9", 1, ["5-448", "F9-e4r12"], num("116/15")),
+  exam("F9", 2, ["5-454", "5-453"], num("pi/4")),
+  exam("F9", 3, ["3-376", "5-451"], num("ln(4)")),
+  exam("F9", 4, ["5-447"], num("9")),
+  exam("F9", 5, ["F9-v4", "5-451"], num("3/2-ln(2)")),
+
+  // F10: true or false, ten statements per chapter (Chapter 2: 1–10, 3: 11–20, 4: 21–30, 5: 31–40)
+  statement(1, false, ["2-208", "2-212"]),
+  statement(2, true, ["2-208", "2-225"]),
+  statement(3, true, ["2-209", "F1-e1r11"]),
+  statement(4, false, ["2-212", "2-211"]),
+  statement(5, true, ["2-223"]),
+  statement(6, false, ["2-230", "F1-e1r10"]),
+  statement(7, true, ["2-213", "2-208"]),
+  statement(8, false, ["2-213", "2-219"]),
+  statement(9, true, ["2-228"]),
+  statement(10, false, ["2-217", "2-222"]),
+  statement(11, true, ["3-369"]),
+  statement(12, true, ["3-370"]),
+  statement(13, false, ["3-376"]),
+  statement(14, false, ["3-378", "3-375"]),
+  statement(15, false, ["3-377"]),
+  statement(16, true, ["3-384"]),
+  statement(17, true, ["3-385"]),
+  statement(18, false, ["3-383"]),
+  statement(19, true, ["3-380"]),
+  statement(20, false, ["3-384"]),
+  statement(21, true, ["4-526", "4-534"]),
+  statement(22, false, ["4-528", "4-535"]),
+  statement(23, true, ["4-534"]),
+  statement(24, true, ["4-525"]),
+  statement(25, false, ["4-526", "4-529"]),
+  statement(26, true, ["4-531", "4-532"]),
+  statement(27, false, ["4-543", "4-544"]),
+  statement(28, true, ["4-539"]),
+  statement(29, false, ["4-533"]),
+  statement(30, false, ["4-526", "4-533"]),
+  statement(31, true, ["5-441"]),
+  statement(32, false, ["5-447", "5-449"]),
+  statement(33, true, ["5-447"]),
+  statement(34, false, ["5-451", "5-447"]),
+  statement(35, false, ["5-455", "5-458"]),
+  statement(36, true, ["5-451"]),
+  statement(37, true, ["5-443", "5-444"]),
+  statement(38, false, ["5-462", "5-463"]),
+  statement(39, true, ["5-450"]),
+  statement(40, false, ["5-448", "5-450"]),
+];
 
 /**
  * The Final Exam Test's own sections (preparation final, kind "test"). Skill tags are this site's.

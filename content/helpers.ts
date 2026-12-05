@@ -43,6 +43,26 @@ export function sectionProblems(section: SectionId, items: ProblemInput[]): Prob
   });
 }
 
+/**
+ * A problem copied under a new id and section, with that section's skill tags. A problem belongs to
+ * one study environment, so a test that reuses another environment's problem (the Final Exam Test
+ * reusing the Exam 4 review sheet) needs its own copy; the text, hints and solution stay the same.
+ */
+export function copyProblem(
+  src: ProblemSeed,
+  to: { id: string; section: SectionId; concepts: string[]; sort: number; source?: ProblemSeed["source"] },
+): ProblemSeed {
+  return {
+    ...src,
+    id: to.id,
+    section: to.section,
+    openstax: null,
+    concepts: to.concepts,
+    sort: to.sort,
+    ...(to.source ? { source: to.source } : {}),
+  };
+}
+
 /** Samples y = f(x) on [a, b] into a polyline for a PlotSpec (runs at seed time only). */
 export function sample(f: (x: number) => number, a: number, b: number, n = 96): Array<[number, number]> {
   const pts: Array<[number, number]> = [];
