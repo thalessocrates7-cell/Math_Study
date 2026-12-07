@@ -1,7 +1,7 @@
 # Final Exam Test: specification and hand-off
 
-Status: **built on branch `final-exam-test`, not live.**
-- Commits: `805d9f3` (the Exam 4 Test's code shared through a `TestDef`, migration 0005), `380cefd` (the 130 items and their unit tests), `f9113c4` (the pages' fixes and browser tests), then the practice finals: `ac9c20f` (blueprint, Finals 1–4, rubrics, migration 0006), `f6b8b11` (the engine) and the pages (Stage 4). See "Practice finals" below.
+Status: **live on `main` since 2026-12-07** (Practice Finals 1–4; Finals 5–8 are content still to add).
+- Commits: `805d9f3` (the Exam 4 Test's code shared through a `TestDef`, migration 0005), `380cefd` (the 130 items and their unit tests), `f9113c4` (the pages' fixes and browser tests), then the practice finals: `ac9c20f` (blueprint, Finals 1–4, rubrics, migration 0006), `f6b8b11` (the engine) and `ed1d7f7` (the pages). See "Practice finals" below.
 - The Final is **Mon 2026-12-14, 2:00 PM ET**, cumulative over Chapters 2–5 plus 6.1.
 - The approved plan is `~/.claude/plans/c-users-thale-downloads-attach-tranquil-lantern-of-cba7c8b3-217d-4607-9df9-093b1ebc4e52.md`. This file records what was built, where it differs from the plan, and how to extend it. The Exam 4 Test's spec (`docs/exam4-test/SPEC.md`) describes the shared machinery in more depth: answer checking, the mock exam's rules and the predictor's constants.
 
@@ -125,7 +125,16 @@ The Exam 4 Test's predictor (`src/lib/predictor.ts`) with the Final's topics and
   - `settings.final_test_settings` and `students.final_test_profile`, both jsonb, default `{}`
 - **Migration** `drizzle/0006_practice_papers.sql`, additive only: `mock_runs.paper` (smallint, null for every other run).
 - **Seed:** sections F1–F10 with preparation `final` and kind `test`, and the 171 problems.
-- **Upgrade test:** to do before release (build a database with `main`'s code, open it with this branch, compare).
+- **Upgrade test (2026-12-07), passed:**
+  1. `main`'s code (`01ae936`) built a database: two students with 28 ratings (Exam 4, the Exam 4 Test and the Final), a hint, a note, ticks, Exam 4 test settings, a profile, three Exam 4 mocks (one marked, one still open) and an open session in each environment.
+  2. This branch opened it: migrations 0005 and 0006 and the seed ran.
+  3. Results:
+     - All old rows in all 15 tables were unchanged. The only new rows were 10 sections and 171 problems.
+     - The old runs read `exam4` with no paper, and the Exam 4 settings were intact. The new columns were empty.
+     - The Exam 4 Test's overview, prediction and mocks, and both environments' progress numbers, were identical. The one exception: two review items created by the same rating, due the same day and created at the same moment, swapped order. That tie has no fixed order in Postgres.
+     - An old student got a Final prediction in points and a schedule, and took Practice Final 1, which stayed apart from their Exam 4 mocks.
+
+  The scripts are in the session scratchpad (`upgrade/`), not in the repo.
 
 ## Tests
 
