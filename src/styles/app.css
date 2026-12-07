@@ -1335,10 +1335,45 @@ legend {
   stroke-width: 2;
 }
 
+/* A point on the graph (the function's value there) is filled; a hole stays hollow. */
+.plot .dot.closed {
+  fill: var(--chart-accent);
+}
+
+.plot .dot.open {
+  fill: var(--surface);
+}
+
+/* A reference curve (the given graph beside a model answer). */
+.plot .curve.dashed {
+  stroke: var(--muted);
+  stroke-width: 1.75;
+  stroke-dasharray: 6 5;
+}
+
+/* Asymptotes and guides. */
+.plot .guide {
+  stroke: var(--muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 5;
+}
+
 .plot .tick {
   fill: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.plot .plot-label {
+  fill: var(--text);
+  font-size: 12px;
+}
+
+/* Named places on the x-axis (a, b, c, ...), in italics like the instructor's graphs. */
+.plot .plot-name {
+  fill: var(--text);
+  font-size: 13px;
+  font-style: italic;
 }
 
 /* ============================================================ landing */

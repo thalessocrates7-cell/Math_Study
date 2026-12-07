@@ -1,5 +1,5 @@
-import { EXAM4_TEST, QUICK_MOCK, TEST_ITEMS as EXAM4_ITEMS, topicOfRegular as exam4TopicOfRegular } from "./exam-4-test";
-import { FINAL_CONCEPTS, FINAL_PARTS, FINAL_SLOTS } from "./final-blueprint";
+import { QUICK_MOCK, TEST_ITEMS as EXAM4_ITEMS, topicOfRegular as exam4TopicOfRegular } from "./exam-4-test";
+import { FINAL_CONCEPTS, FINAL_FORMAT, FINAL_PARTS, FINAL_SLOTS } from "./final-blueprint";
 import { FINAL_RUBRICS } from "./final-rubrics";
 import { PRACTICE_FINALS } from "./practice-finals";
 import { fn, num, sheetNote, tf, type AnswerKey, type TestDef, type TestItem, type TestTopic } from "./practice-test";
@@ -605,8 +605,8 @@ export const FINAL_TEST: TestDef = {
   tfTopic: "F10",
   items: FINAL_TEST_ITEMS,
   weights: FINAL_WEIGHTS,
-  // The Final's format is assumed to match Exam 4's until the owner says otherwise (admin settings).
-  defaults: EXAM4_TEST.defaults,
+  // A practice final's format (2 hours, 31 questions, 100 points); the admin sets only the length.
+  defaults: FINAL_FORMAT,
   quick: QUICK_MOCK,
   pastExams: 4,
   ownProblem: (id) => /^F(?:[1-9]|10)-/.test(id),

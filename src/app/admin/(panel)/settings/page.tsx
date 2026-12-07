@@ -69,10 +69,10 @@ export default async function AdminSettingsPage({ searchParams }: Props) {
             </h2>
             <p className="small text-2" style={{ marginBottom: 12 }}>
               The Final&apos;s practice test (/final-exam/test): the Exam 1 and Exam 4 review problems, exam-style problems on all four chapters,
-              true/false, walk-throughs, mock exams and the score predictor. The format below sets its full mock exam and the predictor&apos;s time
-              and points.
+              true/false, conceptual and graph questions, walk-throughs, the numbered practice finals and the score predictor. Each practice
+              final follows Exam 3&apos;s three parts at twice the size; the length below sets its clock and the predictor&apos;s time.
             </p>
-            <TestSettingsForm prep="final" name="Final Exam Test" value={finalTest} />
+            <TestSettingsForm prep="final" name="Final Exam Test" value={finalTest} lengthOnly />
           </section>
           <section className="card" aria-labelledby="export-title">
             <h2 id="export-title" className="card-title">

@@ -203,8 +203,22 @@ export function creditOf(v: MockVerdict): number {
   return CREDIT[v];
 }
 
-/** Grades every question it can; the rest are left for the student to check. */
-export function gradeRun(itemIds: readonly string[], answers: MockAnswers): MockResults {
+/**
+ * Grades every question it can; the rest are left for the student to check. On a practice final a
+ * typed answer the site confirms starts with every rubric line ticked (full points): the student
+ * unticks what their written work left out.
+ */
+export function gradeRun(itemIds: readonly string[], answers: MockAnswers, kind?: MockKind): MockResults {
+  const out = gradeAnswers(itemIds, answers);
+  if (kind !== "paper") return out;
+  for (const id of itemIds) {
+    const rubric = findTestItem(id)?.rubric;
+    if (rubric && out[id]?.verdict === "right") out[id] = { ...out[id], rubric: rubric.map((_, i) => i) };
+  }
+  return out;
+}
+
+function gradeAnswers(itemIds: readonly string[], answers: MockAnswers): MockResults {
   const out: MockResults = {};
   for (const id of itemIds) {
     const item = findTestItem(id);
@@ -235,15 +249,18 @@ export function gradeRun(itemIds: readonly string[], answers: MockAnswers): Mock
 }
 
 /**
- * The points a marked question earned, out of `points`: the ticked rubric lines when there are any,
- * else its verdict's share. Null while it waits for the student's own check.
+ * The points a marked question earned, out of `points`: the ticked rubric lines' share of the
+ * rubric when the student ticked any (on a practice final the rubric adds up to the question's
+ * points, so that is their sum), else its verdict's share. Null while it waits for the student's own check.
  */
 export function earnedPoints(id: string, result: MockResult | undefined, points: number): number | null {
   if (!result) return null;
   const rubric = findTestItem(id)?.rubric;
   if (rubric && result.rubric) {
     const ticked = new Set(result.rubric);
-    return Math.min(points, rubric.reduce((m, [p], i) => m + (ticked.has(i) ? p : 0), 0));
+    const total = rubric.reduce((m, [p]) => m + p, 0);
+    const got = rubric.reduce((m, [p], i) => m + (ticked.has(i) ? p : 0), 0);
+    return total > 0 ? Math.min(points, (points * got) / total) : 0;
   }
   if (result.verdict === "unchecked") return null;
   return points * CREDIT[result.verdict];

@@ -1,4 +1,4 @@
-import type { PaperConcept, PaperPart, PaperSlot } from "./practice-test";
+import type { PaperConcept, PaperPart, PaperSlot, TestFormat } from "./practice-test";
 
 /**
  * The blueprint of a practice final: the instructor's exam format (from the graded Exam 3), doubled
@@ -220,4 +220,16 @@ export const UNIT_POINT_BOUNDS: Readonly<Record<CourseUnit, readonly [number, nu
   derivatives: [16, 22],
   applications: [34, 42],
   integration: [24, 30],
+};
+
+/**
+ * A practice final's format, as the Final Exam Test's default settings: two hours (the real Final's
+ * length), the questions that aren't true/false, the true/false statements, and their share of the
+ * 100 points. The admin can change only the length; the rest always comes from FINAL_SLOTS.
+ */
+export const FINAL_FORMAT: TestFormat = {
+  minutes: 120,
+  problems: FINAL_SLOTS.filter((s) => s.kind !== "tf").length,
+  tf: FINAL_SLOTS.filter((s) => s.kind === "tf").length,
+  tfShare: FINAL_SLOTS.filter((s) => s.kind === "tf").reduce((m, s) => m + s.points, 0),
 };

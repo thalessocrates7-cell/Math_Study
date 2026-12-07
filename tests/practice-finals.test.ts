@@ -9,6 +9,10 @@ import { FINAL_RUBRICS } from "../content/final-rubrics";
 import { ALL_PROBLEMS, FINAL_TEST as FT, FINAL_TEST_ITEMS } from "../content/index";
 import type { PlotSpec } from "../content/index";
 import { PRACTICE_FINALS } from "../content/practice-finals";
+import { fmt } from "../src/components/FunctionPlot";
+import type { Availability } from "../src/lib/availability";
+import { composePaper, type MockResults } from "../src/lib/mock";
+import { availableFinals, finalSchedule, pointsLost, type PaperRun } from "../src/lib/practice-finals";
 
 const byId = new Map(ALL_PROBLEMS.map((p) => [p.id, p]));
 const item = (id: string) => FINAL_TEST_ITEMS.find((i) => i.id === id);
@@ -155,5 +159,139 @@ describe("the practice finals together", () => {
       for (const x of [...(p.vLines ?? []), ...(p.xNames ?? []).map((nm) => nm.x)]) expect(x >= p.xMin && x <= p.xMax, `${id}: x = ${x}`).toBe(true);
       for (const y of p.hLines ?? []) expect(y >= p.yMin && y <= p.yMax, `${id}: y = ${y}`).toBe(true);
     }
+  });
+});
+
+// ---------------------------------------------------------------- the schedule (src/lib/practice-finals.ts)
+
+const weekdays = (minutes: number): Availability => ({
+  v: 1,
+  days: Object.fromEntries(["mon", "tue", "wed", "thu", "fri"].map((d) => [d, { sessions: 1, minutes }])),
+});
+const everyDay = (minutes: number): Availability => ({
+  v: 1,
+  days: Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, { sessions: 1, minutes }])),
+});
+/** 10 am in New York on a December day. */
+const at = (day: string, hour = 15) => new Date(`${day}T${String(hour).padStart(2, "0")}:00:00Z`);
+let runN = 0;
+const handedIn = (paper: number, day: string, score: number, results: MockResults | null = null): PaperRun => ({
+  id: `run-${++runN}`,
+  paper,
+  startedAt: at(day, 14),
+  deadline: at(day, 16),
+  submittedAt: at(day, 15),
+  score,
+  itemIds: composePaper(FT, paper),
+  results,
+});
+const EXAM = "2026-12-14";
+const FINALS = [1, 2, 3, 4];
+const plan = (now: Date, av: Availability, runs: PaperRun[] = [], finals = FINALS) => finalSchedule({ now, examDate: EXAM, availability: av, finals, runs, minutes: 120 });
+const layout = (s: ReturnType<typeof plan>) => s.days.map((d) => `${d.day.slice(5)} ${d.kind === "review" ? "review" : `${d.kind} ${d.paper ?? "?"}${d.done ? " done" : ""}`}`);
+
+describe("the practice-final schedule", () => {
+  it("offers the finals that are complete, in order", () => {
+    expect(availableFinals(FT)).toEqual(PRACTICE_FINALS.map((f) => f.n).sort((a, b) => a - b));
+    expect(availableFinals(FT).slice(0, 4)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("puts one final on each study day and keeps the last study day before the Final for review", () => {
+    const s = plan(at("2026-12-06"), weekdays(180)); // a Sunday: the week's study days are Mon–Fri
+    expect(layout(s)).toEqual(["12-07 final 1", "12-08 final 2", "12-09 final 3", "12-10 final 4", "12-11 review"]);
+    expect(s.days[0]).toMatchObject({ minutes: 180, short: false, reserved: 150 });
+    expect(s.days.at(-1)).toMatchObject({ reserved: 0 });
+    expect(s.today).toBeNull();
+    expect(s.next?.paper).toBe(1);
+    expect(s.reservedMinutes).toEqual({ "2026-12-07": 150, "2026-12-08": 150, "2026-12-09": 150, "2026-12-10": 150 });
+  });
+
+  it("moves the rest forward after a missed day", () => {
+    expect(layout(plan(at("2026-12-08"), weekdays(180)))).toEqual(["12-08 final 1", "12-09 final 2", "12-10 final 3", "12-11 review"]);
+    const afterOne = plan(at("2026-12-08"), weekdays(180), [handedIn(1, "2026-12-07", 71)]);
+    expect(layout(afterOne)).toEqual(["12-08 final 2", "12-09 final 3", "12-10 final 4", "12-11 review"]);
+    expect(afterOne.best).toEqual({ 1: 71 });
+  });
+
+  it("keeps a final handed in today on today, done, and points to the next one", () => {
+    const s = plan(at("2026-12-07", 22), weekdays(180), [handedIn(1, "2026-12-07", 64)]);
+    expect(layout(s)).toEqual(["12-07 final 1 done", "12-08 final 2", "12-09 final 3", "12-10 final 4", "12-11 review"]);
+    expect(s.today).toMatchObject({ paper: 1, done: true });
+    expect(s.next).toMatchObject({ day: "2026-12-08", paper: 2 });
+    // Still running: today's, not done.
+    const running: PaperRun = { ...handedIn(2, "2026-12-08", 0), submittedAt: null, score: null, deadline: at("2026-12-08", 17) };
+    expect(plan(at("2026-12-08", 15), weekdays(180), [handedIn(1, "2026-12-07", 64), running]).today).toMatchObject({ paper: 2, done: false, kind: "final" });
+  });
+
+  it("retakes the lowest-scoring finals on spare days", () => {
+    const runs = [handedIn(1, "2026-12-01", 80), handedIn(2, "2026-12-02", 60), handedIn(3, "2026-12-03", 90)];
+    expect(layout(plan(at("2026-12-08"), everyDay(150), runs))).toEqual([
+      "12-08 final 4",
+      "12-09 retake 2",
+      "12-10 retake 1",
+      "12-11 retake 3",
+      "12-12 retake 2",
+      "12-13 review",
+    ]);
+    // A retake handed in today is today's retake; its best score counts.
+    const again = plan(at("2026-12-09", 22), everyDay(150), [...runs, handedIn(4, "2026-12-08", 70), handedIn(2, "2026-12-09", 75)]);
+    expect(again.today).toMatchObject({ kind: "retake", paper: 2, done: true });
+    expect(again.best).toEqual({ 1: 80, 2: 75, 3: 90, 4: 70 });
+    expect(layout(again).slice(1)).toEqual(["12-10 retake 4", "12-11 retake 2", "12-12 retake 1", "12-13 review"]);
+  });
+
+  it("says when a day is short, and reserves only that day's time", () => {
+    const s = plan(at("2026-12-06"), weekdays(30));
+    expect(s.days[0]).toMatchObject({ minutes: 30, short: true, reserved: 30 });
+    expect(plan(at("2026-12-06"), weekdays(120)).days[0]).toMatchObject({ short: false, reserved: 120 });
+  });
+
+  it("uses a single last day for a final until there is one to review", () => {
+    expect(layout(plan(at("2026-12-11"), weekdays(180)))).toEqual(["12-11 final 1"]);
+    expect(layout(plan(at("2026-12-11"), weekdays(180), [handedIn(1, "2026-12-08", 70)]))).toEqual(["12-11 review"]);
+  });
+
+  it("has nothing left on the day of the Final, or with no study days", () => {
+    expect(plan(at("2026-12-14"), weekdays(180)).days).toEqual([]);
+    expect(plan(at("2026-12-06"), { v: 1, days: {} }).days).toEqual([]);
+    expect(plan(at("2026-12-06"), weekdays(180), [], []).days.every((d) => d.kind !== "final")).toBe(true);
+  });
+});
+
+describe("the points you lost", () => {
+  const ids = composePaper(FT, 1);
+  const tf = ids[0];
+  const concept = ids.find((id) => item(id)!.kind === "concept")!;
+  const big = ids.find((id) => item(id)!.part === "III")!;
+  const right = (id: string) => [id, { verdict: "right" as const, auto: true }] as const;
+
+  it("lists each question that missed points, by its latest mark, biggest loss first", () => {
+    const first: MockResults = Object.fromEntries([
+      ...ids.map(right),
+      [tf, { verdict: "wrong", auto: true }],
+      [concept, { verdict: "partly", auto: false, rubric: [0] }],
+      [big, { verdict: "partly", auto: false, rubric: [0] }],
+    ]);
+    const lost = pointsLost([handedIn(1, "2026-12-07", 0, first)]);
+    // Equal losses keep the paper's order (the true/false comes before the conceptual question).
+    expect(lost.map((l) => l.itemId)).toEqual([big, tf, concept]);
+    expect(lost[0]).toMatchObject({ paper: 1, possible: item(big)!.points, lost: item(big)!.points! - item(big)!.rubric![0][0] });
+    expect(lost.find((l) => l.itemId === tf)).toMatchObject({ earned: 0, possible: 0.5, lost: 0.5 });
+
+    // A retake that earned the conceptual question back takes it off the list; one still unchecked keeps the old mark.
+    const retake: MockResults = Object.fromEntries([
+      ...ids.map(right),
+      [concept, { verdict: "right", auto: false, rubric: [0, 1] }],
+      [big, { verdict: "unchecked", auto: false }],
+      [tf, { verdict: "wrong", auto: true }],
+    ]);
+    const after = pointsLost([handedIn(1, "2026-12-07", 0, first), handedIn(1, "2026-12-09", 0, retake)]);
+    expect(after.map((l) => l.itemId)).toEqual([big, tf]);
+  });
+});
+
+describe("figure numbers", () => {
+  it("writes axis numbers without rounding them away", () => {
+    expect(["fmt", fmt(0.25), fmt(0.24), fmt(2), fmt(-1.5), fmt(0.1 + 0.2), fmt(1 / 3)]).toEqual(["fmt", "0.25", "0.24", "2", "-1.5", "0.3", "0.333"]);
   });
 });

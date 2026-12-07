@@ -79,6 +79,11 @@ export type PlanInput = {
   challengeDoneToday?: boolean;
   /** Share of study time this student actually spends on reinforcement (defaults to the rule). */
   reinforcementShare?: number;
+  /**
+   * Minutes already taken on some days (the Final's practice-final days: the exam and its review), so
+   * the plan's other work fits in what is left. Missing days reserve nothing.
+   */
+  reservedMinutes?: Readonly<Record<string, number>>;
 };
 
 export function computePlan(input: PlanInput): PlanResult {
@@ -114,11 +119,13 @@ export function computePlan(input: PlanInput): PlanResult {
   const nReview = Math.min(rules.finalReviewDays, studyDays.length);
   const reviewDays = studyDays.slice(studyDays.length - nReview);
   const learningDays = studyDays.slice(0, studyDays.length - nReview);
-  const plannedOn = (day: string) => (day === today ? Math.max(0, dayMinutes(av, day) - input.minutesUsedToday) : dayMinutes(av, day));
+  // A day's study minutes, less any reserved for other work that day.
+  const fullOn = (day: string) => Math.max(0, dayMinutes(av, day) - Math.max(0, input.reservedMinutes?.[day] ?? 0));
+  const plannedOn = (day: string) => (day === today ? Math.max(0, fullOn(day) - input.minutesUsedToday) : fullOn(day));
   const minutesLeft = studyDays.reduce((m, d) => m + plannedOn(d), 0);
 
   const newMinutesOn = (day: string, challenge: boolean) => {
-    const full = dayMinutes(av, day);
+    const full = fullOn(day);
     const planned = plannedOn(day);
     if (full <= 0 || planned <= 0) return 0;
     const challengeCost = challenge && !(day === today && input.challengeDoneToday) ? levelMinutes.Ch : 0;

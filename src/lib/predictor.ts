@@ -18,9 +18,13 @@
  *    average); a true/false guess is right half the time; problems not reached in time earn 0.
  *  - 2,000 simulated exams give the median and a 10th–90th percentile band. A night-before check-in
  *    (sleep, stress) nudges the result a little.
+ *  - A test with practice finals (the Final Exam Test) is predicted as one of them: each simulated
+ *    exam is a random practice final's real questions, each worth its own points (true/false ½,
+ *    conceptual 1, the rest 3–7), so the prediction is in points out of 100, with each part's
+ *    expected points. Without practice finals (the Exam 4 Test) the exam is laid out by topic weight.
  * Every constant is in PREDICTOR so it can be retuned in one place.
  */
-import type { TestDef } from "../../content/practice-test";
+import type { PartId, TestDef } from "../../content/practice-test";
 import { allocateProblems, hashSeed, rng } from "./mock";
 
 export type TestProfile = {
@@ -102,6 +106,9 @@ export type TopicEstimate = {
   status: "untested" | "weak" | "shaky" | "solid";
 };
 
+/** A practice final's part: its points, and the points the student is expected to earn there. */
+export type PartEstimate = { part: PartId; possible: number; expected: number };
+
 export type Prediction = {
   median: number;
   low: number;
@@ -119,6 +126,8 @@ export type Prediction = {
   /** The exam score the prior stands for (a fraction): the past exams' weighted average, or the typical score. */
   priorScore: number;
   evidenceCount: number;
+  /** A test with practice finals: the questions on each one and the expected points per part. */
+  paper?: { questions: number; parts: PartEstimate[] };
 };
 
 export type PredictorInput = {
@@ -214,6 +223,34 @@ export function topicPoints(def: TestDef, exam: PredictorInput["exam"], counts =
   return out;
 }
 
+/** One question of a practice final, as the predictor sees it. */
+export type PaperQuestion = { topic: string; points: number; part: PartId };
+
+/**
+ * The practice finals' questions (topic, points, part), one list per complete final. Empty when the
+ * test has no practice finals.
+ */
+export function paperLayouts(def: TestDef): PaperQuestion[][] {
+  if (!def.papers) return [];
+  const byId = new Map(def.items.map((i) => [i.id, i]));
+  const out: PaperQuestion[][] = [];
+  for (const f of def.papers.finals) {
+    const qs = def.papers.slots.map((s) => {
+      const it = byId.get(f.items[s.id] ?? "");
+      return it ? { topic: it.topic, points: s.points, part: s.part } : null;
+    });
+    if (qs.every((x) => x !== null)) out.push(qs as PaperQuestion[]);
+  }
+  return out;
+}
+
+/** Points each topic is worth on an average practice final. */
+export function paperTopicPoints(def: TestDef, layouts: readonly PaperQuestion[][]): Record<string, number> {
+  const out: Record<string, number> = Object.fromEntries(def.topics.map((t) => [t.id, 0]));
+  for (const qs of layouts) for (const x of qs) out[x.topic] = (out[x.topic] ?? 0) + x.points / layouts.length;
+  return out;
+}
+
 /** Pace: the median clean solving time against the time per problem on the exam. */
 function pace(def: TestDef, evidence: readonly Evidence[], exam: PredictorInput["exam"]) {
   const budgetSeconds = Math.max(60, (exam.minutes * 60 - exam.tf * PREDICTOR.tfSeconds) / Math.max(1, exam.problems));
@@ -290,8 +327,9 @@ export function predict(input: PredictorInput): Prediction {
   const { def } = input;
   const prior = priorFromProfile(input.profile);
   const b = beliefs(def, input.evidence, skillFromScore(prior.score, input.exam));
+  const layouts = paperLayouts(def);
   const counts = examLayout(def, input.exam);
-  const points = topicPoints(def, input.exam, counts);
+  const points = layouts.length > 0 ? paperTopicPoints(def, layouts) : topicPoints(def, input.exam, counts);
   const p = pace(def, input.evidence, input.exam);
   const checkIn = checkInPoints(input.profile);
 
@@ -310,7 +348,25 @@ export function predict(input: PredictorInput): Prediction {
   // Simulated exams: draw each topic's skill from its belief, then each question.
   const rand = rng(hashSeed(input.seed));
   const scores: number[] = [];
-  for (let s = 0; s < PREDICTOR.simulations; s++) {
+  for (let s = 0; s < PREDICTOR.simulations && layouts.length > 0; s++) {
+    // A random practice final, each question at its own points.
+    const qs = layouts[Math.floor(rand() * layouts.length)];
+    const skill: Record<string, number> = {};
+    let total = 0;
+    for (const x of qs) {
+      const bt = b[x.topic];
+      if (!bt) continue;
+      const sk = (skill[x.topic] ??= clamp(betaSample(bt.alpha, bt.beta, rand), 0, 1));
+      if (x.topic === def.tfTopic) {
+        if (rand() < sk || rand() < PREDICTOR.tfGuess) total += x.points;
+        continue;
+      }
+      if (rand() > p.finish) continue;
+      total += x.points * (rand() < sk ? 1 : rand() * 2 * PREDICTOR.partialCredit);
+    }
+    scores.push(clamp(total + checkIn, 0, 100));
+  }
+  for (let s = 0; s < PREDICTOR.simulations && layouts.length === 0; s++) {
     let total = 0;
     for (const t of def.freeTopics) {
       if (!counts[t]) continue;
@@ -356,5 +412,19 @@ export function predict(input: PredictorInput): Prediction {
     priorFrom: prior.from,
     priorScore: prior.score,
     evidenceCount: input.evidence.length,
+    ...(layouts.length > 0 && def.papers
+      ? {
+          paper: {
+            questions: def.papers.slots.length,
+            parts: def.papers.parts.map((part) => {
+              let expectedPts = 0;
+              for (const qs of layouts) {
+                for (const x of qs) if (x.part === part.id) expectedPts += (x.points * itemExpectation(def, x.topic, mastery[x.topic] ?? 0, p.finish)) / layouts.length;
+              }
+              return { part: part.id, possible: part.points, expected: Math.round(expectedPts * 10) / 10 };
+            }),
+          },
+        }
+      : {}),
   };
 }

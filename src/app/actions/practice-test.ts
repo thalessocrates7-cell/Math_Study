@@ -9,7 +9,7 @@ import { PROBLEM_ID_RE, UUID_RE } from "@/lib/ids";
 import { canSelfMark, type MockKind } from "@/lib/mock";
 import { mockBase } from "@/lib/practice-test";
 import { parsePrep, routesFor } from "@/lib/prep";
-import { finishMock, getTestSettings, markMockAnswer, parseProfile, saveMockAnswer, saveTestProfile, startMock } from "@/server/practice-test";
+import { finishMock, getTestSettings, markMockAnswer, markRubric, parseProfile, saveMockAnswer, saveTestProfile, startMock, startPaper } from "@/server/practice-test";
 
 /** Starts a mock exam on the form's test (or returns to the one already running) and opens it. */
 export async function startMockAction(formData: FormData): Promise<void> {
@@ -18,8 +18,21 @@ export async function startMockAction(formData: FormData): Promise<void> {
   const db = await getDb();
   if (!(await getTestSettings(db, def.prep)).enabled) redirect(routesFor(def.prep).dashboard);
   const kind: MockKind = formData.get("kind") === "quick" ? "quick" : "full";
+  // A test with practice finals offers those instead of a random full mock.
+  if (kind === "full" && def.papers) redirect(mockBase(def));
   const run = await startMock(db, def, student.id, kind);
   redirect(`${mockBase(def)}/${run.id}`);
+}
+
+/** Starts practice final `paper` on the form's test (or returns to the run already open there). */
+export async function startPaperAction(formData: FormData): Promise<void> {
+  const student = await requireStudent();
+  const def = testFor(parsePrep(formData.get("prep")));
+  const db = await getDb();
+  if (!(await getTestSettings(db, def.prep)).enabled) redirect(routesFor(def.prep).dashboard);
+  const n = Number(formData.get("paper"));
+  const run = Number.isInteger(n) && n > 0 ? await startPaper(db, def, student.id, n) : null;
+  redirect(run ? `${mockBase(def)}/${run.id}` : mockBase(def));
 }
 
 export type SaveAnswerResult = { ok: true } | { ok: false; closed: boolean };
@@ -63,6 +76,23 @@ export async function markMockAction(formData: FormData): Promise<void> {
   if (PROBLEM_ID_RE.test(itemId) && canSelfMark(itemId, verdict)) {
     const db = await getDb();
     const run = await markMockAnswer(db, student.id, runId, itemId, verdict);
+    if (run) def = testFor(run.preparation);
+    revalidatePath(def.base, "layout");
+  }
+  redirect(`${mockBase(def)}/${runId}#q-${encodeURIComponent(itemId)}`);
+}
+
+/** The rubric lines the student ticked on a question after the run (form: run, item, prep, and one `line` per tick). */
+export async function markRubricAction(formData: FormData): Promise<void> {
+  const student = await requireStudent();
+  const runId = String(formData.get("run") ?? "");
+  const itemId = String(formData.get("item") ?? "");
+  let def = testFor(parsePrep(formData.get("prep")));
+  if (!UUID_RE.test(runId)) redirect(mockBase(def));
+  if (PROBLEM_ID_RE.test(itemId)) {
+    const ticks = formData.getAll("line").map((v) => Number(v));
+    const db = await getDb();
+    const run = await markRubric(db, student.id, runId, itemId, ticks);
     if (run) def = testFor(run.preparation);
     revalidatePath(def.base, "layout");
   }

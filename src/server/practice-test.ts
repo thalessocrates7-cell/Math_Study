@@ -10,7 +10,9 @@ import type { Q } from "../db/client";
 import { attempts, mockRuns, problems, sections, settings, students, type MockRun, type Problem } from "../db/schema";
 import { todayISO } from "../lib/dates";
 import { summarize, type ProblemStatus } from "../lib/mastery";
-import { composeMock, gradeRun, mockShape, scoreRun, type MockAnswer, type MockKind, type MockResults } from "../lib/mock";
+import { composeMock, composePaper, earnedPoints, gradeRun, mockShape, rubricTicks, scoreRun, verdictForTicks, type MockAnswer, type MockKind, type MockResults } from "../lib/mock";
+import type { Availability } from "../lib/availability";
+import { availableFinals, finalSchedule, type FinalSchedule } from "../lib/practice-finals";
 import { type Evidence, practiceScore, predict, type Prediction, type TestProfile } from "../lib/predictor";
 import { resolveTestSettings, type TestSettings } from "../lib/test-settings";
 
@@ -177,7 +179,9 @@ export async function loadEvidence(q: Q, def: TestDef, studentId: string, now = 
       if (!res || !item || res.verdict === "unchecked") continue;
       const topic = itemOn(def, id) ? item.topic : (def.borrows?.topic(item.topic) ?? null);
       if (!topic) continue;
-      const credit = res.verdict === "right" ? 1 : res.verdict === "partly" ? 0.5 : 0;
+      // The share of the question's points it earned: the ticked rubric lines, else the verdict.
+      const credit = earnedPoints(id, res, 1);
+      if (credit === null) continue;
       const secs = run.answers[id]?.seconds;
       out.push({
         topic,
@@ -208,11 +212,13 @@ export function profileFor(def: TestDef, student: ProfileStudent): TestProfile {
 
 export async function predictionFor(q: Q, def: TestDef, student: ProfileStudent, now = new Date()): Promise<Prediction> {
   const [evidence, s] = await Promise.all([loadEvidence(q, def, student.id, now), getTestSettings(q, def.prep)]);
+  // A test with practice finals predicts a practice final: the blueprint's format, the settings' length.
+  const shape = mockShape(def, def.papers ? "paper" : "full", s);
   return predict({
     def,
     evidence,
     profile: profileFor(def, student),
-    exam: { minutes: s.minutes, problems: s.problems, tf: s.tf, tfShare: s.tfShare },
+    exam: { minutes: shape.minutes, problems: shape.problems, tf: shape.tf, tfShare: shape.tfShare },
     // Same day, same evidence: the same number (it only moves when something changes).
     seed: `${student.id}:${todayISO(now)}`,
   });
@@ -282,8 +288,58 @@ export async function startMock(q: Q, def: TestDef, studentId: string, kind: Moc
   return row;
 }
 
+/** The student's practice-final runs on this test, newest first (every one, for the schedule and best scores). */
+export async function listPaperRuns(q: Q, prep: TestPrep, studentId: string): Promise<MockRun[]> {
+  return q
+    .select()
+    .from(mockRuns)
+    .where(and(eq(mockRuns.studentId, studentId), eq(mockRuns.preparation, prep), eq(mockRuns.kind, "paper")))
+    .orderBy(desc(mockRuns.startedAt));
+}
+
+/**
+ * Starts practice final `n` (its fixed questions, in the blueprint's order) with the test's length on
+ * the clock, unless a run is already open on this test: then that one is returned, as with startMock.
+ * Null when the test has no such final.
+ */
+export async function startPaper(q: Q, def: TestDef, studentId: string, n: number, now = new Date()): Promise<MockRun | null> {
+  const itemIds = composePaper(def, n);
+  if (itemIds.length === 0) return null;
+  const running = await openMock(q, def.prep, studentId, now);
+  if (running) return running;
+  const shape = mockShape(def, "paper", await getTestSettings(q, def.prep));
+  const deadline = new Date(now.getTime() + shape.minutes * 60_000);
+  const [row] = await q
+    .insert(mockRuns)
+    .values({ studentId, preparation: def.prep, kind: "paper", paper: n, startedAt: now, deadline, itemIds, answers: {} })
+    .returning();
+  return row;
+}
+
+/**
+ * A student's practice-final schedule (src/lib/practice-finals.ts) from their study times and exam
+ * date. Null when the test has no practice finals or students don't see it.
+ */
+export async function finalScheduleFor(
+  q: Q,
+  def: TestDef,
+  studentId: string,
+  availability: Availability,
+  examDate: string,
+  now = new Date(),
+): Promise<FinalSchedule | null> {
+  const finals = availableFinals(def);
+  if (finals.length === 0) return null;
+  const [s, runs] = await Promise.all([getTestSettings(q, def.prep), listPaperRuns(q, def.prep, studentId)]);
+  if (!s.enabled) return null;
+  return finalSchedule({ now, examDate, availability, finals, runs, minutes: s.minutes });
+}
+
 /** A little grace for the last save racing the clock. */
 const GRACE_MS = 5_000;
+
+/** The longest answer kept: a conceptual question's few sentences, or a short typed answer. */
+const answerLimit = (itemId: string) => (findTestItem(itemId)?.kind === "concept" ? 2000 : 300);
 
 export async function saveMockAnswer(q: Q, studentId: string, runId: string, itemId: string, answer: MockAnswer, now = new Date()): Promise<"saved" | "closed" | "not_found"> {
   return q.transaction(async (tx) => {
@@ -292,7 +348,7 @@ export async function saveMockAnswer(q: Q, studentId: string, runId: string, ite
     if (run.submittedAt || now.getTime() > run.deadline.getTime() + GRACE_MS) return "closed";
     const prev = run.answers[itemId] ?? {};
     const next: MockAnswer = {
-      value: typeof answer.value === "string" ? answer.value.slice(0, 300) : prev.value,
+      value: typeof answer.value === "string" ? answer.value.slice(0, answerLimit(itemId)) : prev.value,
       tf: typeof answer.tf === "boolean" || answer.tf === null ? answer.tf : prev.tf,
       seconds: Math.min(4 * 3600, Math.max(prev.seconds ?? 0, Math.round(Number(answer.seconds) || 0))),
     };
@@ -307,8 +363,8 @@ export async function finishMock(q: Q, studentId: string, runId: string, now = n
   if (!run) return null;
   if (run.submittedAt) return run;
   const s = await getTestSettings(q, run.preparation);
-  const results = gradeRun(run.itemIds, run.answers);
-  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s)).score;
+  const results = gradeRun(run.itemIds, run.answers, run.kind);
+  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s), run.kind).score;
   const submittedAt = now.getTime() > run.deadline.getTime() ? run.deadline : now;
   const [row] = await q
     .update(mockRuns)
@@ -324,7 +380,25 @@ export async function markMockAnswer(q: Q, studentId: string, runId: string, ite
   if (!run || !run.submittedAt || !run.itemIds.includes(itemId) || findTestItem(itemId)?.kind === "tf") return run;
   const s = await getTestSettings(q, run.preparation);
   const results: MockResults = { ...(run.results ?? {}), [itemId]: { verdict, auto: false } };
-  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s)).score;
+  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s), run.kind).score;
+  const [row] = await q.update(mockRuns).set({ results, score }).where(eq(mockRuns.id, runId)).returning();
+  return row;
+}
+
+/**
+ * The rubric lines the student ticked on a question after the run (indices into its rubric; none
+ * ticked is 0 points). The question earns those lines' points, and the run's score follows. A
+ * question with no rubric, or ticks that aren't its lines, leave the run as it was.
+ */
+export async function markRubric(q: Q, studentId: string, runId: string, itemId: string, ticks: unknown): Promise<MockRun | null> {
+  const run = await getMock(q, studentId, runId);
+  if (!run || !run.submittedAt || !run.itemIds.includes(itemId)) return run;
+  const lines = rubricTicks(itemId, ticks);
+  if (!lines) return run;
+  const s = await getTestSettings(q, run.preparation);
+  const prev = run.results?.[itemId];
+  const results: MockResults = { ...(run.results ?? {}), [itemId]: { verdict: verdictForTicks(itemId, lines), auto: false, note: prev?.note ?? null, rubric: lines } };
+  const score = scoreRun(run.itemIds, results, mockShape(testFor(run.preparation), run.kind, s), run.kind).score;
   const [row] = await q.update(mockRuns).set({ results, score }).where(eq(mockRuns.id, runId)).returning();
   return row;
 }

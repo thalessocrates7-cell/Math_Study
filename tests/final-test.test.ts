@@ -20,13 +20,27 @@ import {
 } from "../content/index";
 import { createPgliteDb, type DB } from "../src/db/client";
 import { mockRuns, problems, reviewItems, sections } from "../src/db/schema";
-import { composeMock, mockShape } from "../src/lib/mock";
+import { composeMock, composePaper, earnedPoints, gradeRun, mockShape, rubricTicks, scoreRun, verdictForTicks, type MockResults } from "../src/lib/mock";
 import { itemLabel, nextInTest, parseTestContext, testHref, walkHref } from "../src/lib/practice-test";
 import { resolveTestSettings } from "../src/lib/test-settings";
 import { loadStudentModel } from "../src/server/model";
 import { openAttempt, rateAttempt } from "../src/server/practice";
-import { predict } from "../src/lib/predictor";
-import { getTestSettings, loadEvidence, loadTestOverview, openMock, pickNextBest, profileFor, saveTestSettings, startMock } from "../src/server/practice-test";
+import { paperLayouts, paperTopicPoints, predict } from "../src/lib/predictor";
+import {
+  finishMock,
+  getTestSettings,
+  listPaperRuns,
+  loadEvidence,
+  loadTestOverview,
+  markRubric,
+  openMock,
+  pickNextBest,
+  profileFor,
+  saveMockAnswer,
+  saveTestSettings,
+  startMock,
+  startPaper,
+} from "../src/server/practice-test";
 import { findOrCreateStudent } from "../src/server/students";
 import { keyAgrees } from "./key-agrees";
 
@@ -228,9 +242,48 @@ describe("the Final's predictor", () => {
       const order = [...new Set([...p.gains.map((g) => g.topic), ...p.byTopic.map((t) => t.topic)])];
       return pickNextBest(rows(def) as never, order)!.item;
     };
-    // Differentiation rules gets two of a full final's ten problems, and has no review-sheet problems.
-    expect(firstPick(FT)).toMatchObject({ id: "F4-v1", kind: "exam" });
+    // The topic worth the most points on an average practice final comes first (it has no review-sheet problems).
+    const pts = paperTopicPoints(FT, paperLayouts(FT));
+    const top = FT.freeTopics.reduce((a, b) => (pts[b] > pts[a] ? b : a));
+    expect(firstPick(FT).topic).toBe(top);
+    expect(firstPick(FT)).toMatchObject({ id: "F6-v1", kind: "exam" });
     expect(firstPick(E4).kind).toBe("review");
+  });
+
+  it("predicts a practice final in points out of 100, with each part's expected points", () => {
+    const exam = mockShape(FT, "paper", resolveTestSettings({}, FT.defaults));
+    const p = predict({ def: FT, evidence: [], profile: {}, exam, seed: "points" });
+    expect(p.paper?.questions).toBe(31);
+    expect(p.paper?.parts.map((x) => [x.part, x.possible])).toEqual([
+      ["I", 8],
+      ["II", 42],
+      ["III", 50],
+    ]);
+    // The parts add up to the expected score, and every topic's points to 100.
+    const parts = p.paper!.parts.reduce((m, x) => m + x.expected, 0);
+    expect(Math.abs(parts - p.expected)).toBeLessThanOrEqual(0.6);
+    expect(p.byTopic.reduce((m, t) => m + t.points, 0)).toBeCloseTo(100, 6);
+    // With nothing to go on, it predicts about the typical exam score.
+    expect(p.expected).toBe(68);
+    expect(p.low).toBeLessThan(p.median);
+    expect(p.high).toBeGreaterThan(p.median);
+    // Strong practice on the most valuable topic raises it, and its gain shrinks.
+    const top = p.gains[0].topic;
+    const strong = predict({
+      def: FT,
+      evidence: Array.from({ length: 8 }, () => ({ topic: top, score: 1, level: "exam" as const, source: "mock" as const, daysAgo: 0 })),
+      profile: {},
+      exam,
+      seed: "points",
+    });
+    expect(strong.expected).toBeGreaterThan(p.expected);
+    expect(strong.gains.find((g) => g.topic === top)?.points ?? 0).toBeLessThan(p.gains[0].points);
+  });
+
+  it("keeps the Exam 4 Test's prediction as it was: no practice finals there", () => {
+    const p = predict({ def: E4, evidence: [], profile: {}, exam: { minutes: 120, problems: 10, tf: 8, tfShare: 15 }, seed: "points" });
+    expect(p.paper).toBeUndefined();
+    expect(paperLayouts(E4)).toEqual([]);
   });
 });
 
@@ -238,28 +291,30 @@ describe("Final mock exams (pure)", () => {
   const settings = resolveTestSettings({}, FT.defaults);
   const full = mockShape(FT, "full", settings);
 
-  it("draws a full practice final: 8 true/false first, then 10 problems over all nine topics", () => {
-    const ids = composeMock({ def: FT, kind: "full", shape: full, seen: new Set(), seed: "final-a" });
-    expect(ids).toHaveLength(18);
-    expect(new Set(ids).size).toBe(18);
-    expect(ids.every((id) => item(id) !== undefined)).toBe(true);
+  it("lays out practice final 1: its 31 questions in the blueprint's order, Part I's true/false first", () => {
+    const ids = composePaper(FT, 1);
+    expect(ids).toHaveLength(31);
     expect(ids.slice(0, 8).every((id) => item(id)!.kind === "tf")).toBe(true);
-    const topics = ids.slice(8).map((id) => item(id)!.topic);
-    expect([...new Set(topics)].sort()).toEqual([...FINAL_FREE_TOPICS].sort());
-    // Ten problems over nine topics: the heaviest (differentiation rules) gets the second.
-    expect(topics.filter((t) => t === "F4")).toHaveLength(2);
+    expect(ids.slice(8, 12).every((id) => item(id)!.kind === "concept")).toBe(true);
+    expect(ids.map((id) => item(id)!.part)).toEqual([...Array(12).fill("I"), ...Array(11).fill("II"), ...Array(8).fill("III")]);
+    expect(composePaper(FT, 99)).toEqual([]);
+    expect(composePaper(E4, 1)).toEqual([]);
   });
 
-  it("gives five full practice finals before any problem repeats", () => {
-    const seen = new Set<string>();
-    for (let k = 0; k < 5; k++) {
-      const ids = composeMock({ def: FT, kind: "full", shape: full, seen, seed: `final-run-${k}` });
-      expect(ids, `mock ${k + 1}`).toHaveLength(18);
-      for (const id of ids) {
-        expect(seen.has(id), `mock ${k + 1} repeats ${id}`).toBe(false);
-        seen.add(id);
-      }
-    }
+  it("gives a practice final two hours (or the admin's length) and the blueprint's format", () => {
+    expect(FT.defaults).toEqual({ minutes: 120, problems: 23, tf: 8, tfShare: 4 });
+    expect(mockShape(FT, "paper", settings)).toEqual({ minutes: 120, problems: 23, tf: 8, tfShare: 4 });
+    expect(mockShape(FT, "paper", { ...settings, minutes: 150 }).minutes).toBe(150);
+  });
+
+  it("still spreads a random mock over the topics with no concept twice (the quick mock's composer)", () => {
+    const ids = composeMock({ def: FT, kind: "full", shape: { ...full, problems: 10, tf: 8, tfShare: 15 }, seen: new Set(), seed: "final-a" });
+    expect(ids).toHaveLength(18);
+    expect(ids.some((id) => item(id)!.kind === "concept")).toBe(false);
+    const topics = ids.slice(8).map((id) => item(id)!.topic);
+    expect([...new Set(topics)].sort()).toEqual([...FINAL_FREE_TOPICS].sort());
+    const concepts = ids.map((id) => item(id)!.concept).filter(Boolean);
+    expect(new Set(concepts).size).toBe(concepts.length);
   });
 
   it("makes a quick mock of 3 problems from 3 topics and 3 true/false", () => {
@@ -268,6 +323,68 @@ describe("Final mock exams (pure)", () => {
     const ids = composeMock({ def: FT, kind: "quick", shape, seen: new Set(), seed: "final-q" });
     expect(ids).toHaveLength(6);
     expect(new Set(ids.slice(3).map((id) => item(id)!.topic)).size).toBe(3);
+  });
+});
+
+describe("practice-final scoring (pure)", () => {
+  const settings = resolveTestSettings({}, FT.defaults);
+  const ids = composePaper(FT, 1);
+  const shape = mockShape(FT, "paper", settings);
+  const allRight: MockResults = Object.fromEntries(ids.map((id) => [id, { verdict: "right" as const, auto: true }]));
+  const pts = (id: string) => item(id)!.points!;
+
+  it("scores each question at its own points, with the parts' subtotals", () => {
+    const s = scoreRun(ids, allRight, shape, "paper");
+    expect(s).toMatchObject({ score: 100, earned: 100, possible: 100, pending: 0, right: 31, total: 31 });
+    expect(s.byPart).toEqual([
+      { part: "I", earned: 8, possible: 8, pending: 0 },
+      { part: "II", earned: 42, possible: 42, pending: 0 },
+      { part: "III", earned: 50, possible: 50, pending: 0 },
+    ]);
+  });
+
+  it("turns ticked rubric lines into points, and waits for questions not yet checked", () => {
+    const big = ids.find((id) => item(id)!.part === "III")!;
+    const [first] = item(big)!.rubric!;
+    const res: MockResults = { ...allRight, [big]: { verdict: "partly", auto: false, rubric: [0] } };
+    expect(earnedPoints(big, res[big], pts(big))).toBe(first[0]);
+    expect(scoreRun(ids, res, shape, "paper").earned).toBeCloseTo(100 - pts(big) + first[0], 6);
+
+    const c = ids.find((id) => item(id)!.kind === "concept")!;
+    const waiting = scoreRun(ids, { ...allRight, [c]: { verdict: "unchecked", auto: false } }, shape, "paper");
+    expect(waiting).toMatchObject({ pending: 1, earned: 99 });
+    expect(waiting.byPart![0]).toEqual({ part: "I", earned: 7, possible: 8, pending: 1 });
+  });
+
+  it("starts a typed answer the site confirms at full rubric points, a wrong one at none; true/false is automatic", () => {
+    const keyed = ids.find((id) => item(id)!.key?.type === "number" && item(id)!.rubric)!;
+    expect(keyed).toBeDefined();
+    const key = item(keyed)!.key as { value: string };
+    const tf = ids[0];
+    const truth = (item(tf)!.key as { truth: boolean }).truth;
+    const right = gradeRun([keyed, tf], { [keyed]: { value: key.value }, [tf]: { tf: truth } }, "paper");
+    expect(right[keyed]).toMatchObject({ verdict: "right", rubric: item(keyed)!.rubric!.map((_, i) => i) });
+    expect(right[tf]).toMatchObject({ verdict: "right", auto: true });
+    expect(right[tf].rubric).toBeUndefined();
+    const wrong = gradeRun([keyed, tf], { [keyed]: { value: "123456789" }, [tf]: { tf: !truth } }, "paper");
+    expect(wrong[keyed].verdict).toBe("wrong");
+    expect(wrong[keyed].rubric).toBeUndefined();
+    expect(wrong[tf].verdict).toBe("wrong");
+    // Outside a practice final nothing is ticked for the student.
+    expect(gradeRun([keyed], { [keyed]: { value: key.value } })[keyed].rubric).toBeUndefined();
+  });
+
+  it("accepts only a question's own rubric lines, and names the verdict from them", () => {
+    const c = ids.find((id) => item(id)!.kind === "concept")!;
+    expect(rubricTicks(c, [1, 0])).toEqual([0, 1]);
+    expect(rubricTicks(c, [])).toEqual([]);
+    expect(rubricTicks(c, [2])).toBeNull();
+    expect(rubricTicks(c, [0.5])).toBeNull();
+    expect(rubricTicks(c, "0")).toBeNull();
+    expect(rubricTicks(ids[0], [0])).toBeNull(); // true/false has no rubric
+    expect(verdictForTicks(c, [])).toBe("wrong");
+    expect(verdictForTicks(c, [0])).toBe("partly");
+    expect(verdictForTicks(c, [0, 1])).toBe("right");
   });
 });
 
@@ -357,6 +474,64 @@ describe("the Final Exam Test in the database", () => {
     await saveTestSettings(db, "final", { ...resolveTestSettings({}, FT.defaults), minutes: 150 });
     expect((await getTestSettings(db, "final")).minutes).toBe(150);
     expect((await getTestSettings(db, "exam4")).minutes).toBe(120);
+  });
+
+  it("takes a practice final: fixed questions, one open run, answers, hand-in and rubric marks as points and evidence", async () => {
+    const { student } = await findOrCreateStudent(db, "Paper", "Taker");
+    const minutes = (await getTestSettings(db, "final")).minutes;
+    const run = (await startPaper(db, FT, student.id, 1, NOW))!;
+    expect(run).toMatchObject({ kind: "paper", paper: 1, preparation: "final" });
+    expect(run.itemIds).toEqual(composePaper(FT, 1));
+    expect(run.deadline.getTime() - NOW.getTime()).toBe(minutes * 60_000);
+    // One open run per test: starting another returns this one; a final that doesn't exist starts nothing.
+    expect((await startPaper(db, FT, student.id, 2, NOW))!.id).toBe(run.id);
+    expect((await startMock(db, FT, student.id, "quick", NOW)).id).toBe(run.id);
+    expect(await startPaper(db, FT, student.id, 99, NOW)).toBeNull();
+
+    const tf = run.itemIds[0];
+    const concept = run.itemIds.find((id) => item(id)!.kind === "concept")!;
+    const later = new Date(NOW.getTime() + 30 * 60_000);
+    expect(await saveMockAnswer(db, student.id, run.id, tf, { tf: (item(tf)!.key as { truth: boolean }).truth, seconds: 20 }, later)).toBe("saved");
+    const words = "Because the function is continuous on the closed interval and changes sign. ".repeat(20);
+    expect(await saveMockAnswer(db, student.id, run.id, concept, { value: words, seconds: 90 }, later)).toBe("saved");
+    const done = (await finishMock(db, student.id, run.id, later))!;
+    expect(done.answers[concept].value).toBe(words.slice(0, 2000));
+    expect(done.results![tf].verdict).toBe("right");
+    expect(done.results![concept].verdict).toBe("unchecked");
+    expect(done.score).toBe(0.5); // one true/false: ½ point of 100
+
+    const marked = (await markRubric(db, student.id, run.id, concept, [0, 1]))!;
+    expect(marked.results![concept]).toMatchObject({ verdict: "right", auto: false, rubric: [0, 1] });
+    expect(marked.score).toBe(1.5);
+    // Ticks that aren't the question's lines, and true/false, change nothing.
+    expect((await markRubric(db, student.id, run.id, concept, [7]))!.score).toBe(1.5);
+    expect((await markRubric(db, student.id, run.id, tf, [0]))!.results![tf].verdict).toBe("right");
+
+    // The marked conceptual question counts its share of the points; the three left blank count 0.
+    const mockEvidence = async () =>
+      (await loadEvidence(db, FT, student.id, later))
+        .filter((e) => e.source === "mock" && e.level === "concept")
+        .map((e) => e.score)
+        .sort();
+    expect(await mockEvidence()).toEqual([0, 0, 0, 1]);
+    await markRubric(db, student.id, run.id, concept, [1]);
+    expect(await mockEvidence()).toEqual([0, 0, 0, 0.5]);
+    expect((await listPaperRuns(db, "final", student.id)).map((r) => r.id)).toEqual([run.id]);
+  });
+
+  it("schedules the practice finals on the Final's study days and keeps their time free in its planner; Integration Review is unchanged", async () => {
+    const { student } = await findOrCreateStudent(db, "Paper", "Planner");
+    const loaded = await loadStudentModel(db, student, NOW, "final");
+    const sched = loaded.finals!;
+    expect(sched).not.toBeNull();
+    // The default study times (30 minutes, Monday to Friday) are short for a two-hour final.
+    expect(sched.days[0]).toMatchObject({ kind: "final", paper: 1, short: true, reserved: 30 });
+    expect(sched.days.at(-1)).toMatchObject({ kind: "review", reserved: 0 });
+    const minutesOn = (day: string) => loaded.model.plan.forecast.find((d) => d.day === day)?.minutes;
+    expect(minutesOn(sched.days[0].day)).toBe(0);
+    expect(minutesOn(sched.days.at(-1)!.day)).toBe(30);
+    const exam4 = await loadStudentModel(db, student, NOW, "exam4");
+    expect(exam4.finals).toBeNull();
   });
 
   it("counts the Exam 4 Test's work toward the Final's prediction, but not the other way", async () => {

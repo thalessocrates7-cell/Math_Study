@@ -21,7 +21,7 @@ import { getProblem } from "@/server/practice";
 import { isExamTime } from "@/lib/prep";
 import { parsePrep } from "@/lib/prep";
 import { validateTestSettings } from "@/lib/test-settings";
-import { saveTestSettings } from "@/server/practice-test";
+import { getTestSettings, saveTestSettings } from "@/server/practice-test";
 import { saveFinalSettings, saveSettings } from "@/server/settings";
 import { deleteStudent, getStudent, mergeStudents, renameStudent } from "@/server/students";
 
@@ -175,10 +175,14 @@ export async function saveTestSettingsAction(_prev: SettingsState, formData: For
     const v = String(formData.get(`${f}${k}`) ?? "").trim();
     return v === "" ? Number.NaN : Number(v);
   };
-  const value = { minutes: n("Minutes"), problems: n("Problems"), tf: n("Tf"), tfShare: n("TfShare") };
+  const db = await getDb();
+  // A test with practice finals sets only its length here (its format comes from the blueprint):
+  // fields the form leaves out keep their stored values.
+  const current = await getTestSettings(db, prep);
+  const or = (k: string, fallback: number) => (formData.has(`${f}${k}`) ? n(k) : fallback);
+  const value = { minutes: n("Minutes"), problems: or("Problems", current.problems), tf: or("Tf", current.tf), tfShare: or("TfShare", current.tfShare) };
   const error = validateTestSettings(value);
   if (error) return { error };
-  const db = await getDb();
   await saveTestSettings(db, prep, { enabled: formData.get(`${f}Enabled`) === "on", ...value });
   revalidatePath("/", "layout");
   return { ok: true };

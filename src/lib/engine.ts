@@ -37,6 +37,8 @@ export type EngineInput = {
   /** Problems the student ticked on the Study Plan. */
   ticked?: ReadonlySet<string>;
   minutesUsedToday?: number;
+  /** Minutes reserved on some days for other work (the Final's practice finals); see PlanInput. */
+  reservedMinutes?: Readonly<Record<string, number>>;
   challengeDoneToday?: boolean;
   skippedToday?: Set<string>;
   skippedRecent?: Map<string, number>;
@@ -118,8 +120,9 @@ export function computeModel(input: EngineInput): StudentModel {
     levelMinutes,
     challengeDoneToday: input.challengeDoneToday,
     reinforcementShare,
+    reservedMinutes: input.reservedMinutes,
   });
-  const dayPlannedMinutes = dayMinutes(input.availability, input.today);
+  const dayPlannedMinutes = Math.max(0, dayMinutes(input.availability, input.today) - (input.reservedMinutes?.[input.today] ?? 0));
   const lookbacks = lookbackSchedule({
     today: input.today,
     units: input.units,

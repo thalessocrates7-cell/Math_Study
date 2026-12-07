@@ -3,6 +3,7 @@
  * Pages and actions call loadStudentModel(); the planning itself is pure (src/lib/engine.ts).
  */
 import { and, asc, eq, gte, inArray, ne } from "drizzle-orm";
+import { testFor } from "../../content/tests";
 import type { Difficulty } from "../../content/types";
 import type { Q } from "../db/client";
 import {
@@ -23,10 +24,12 @@ import { addDays, todayISO } from "../lib/dates";
 import { computeModel, type StudentModel } from "../lib/engine";
 import type { TimeStats } from "../lib/estimates";
 import type { EngineAttempt, EngineProblem, EngineReview, EngineUnit } from "../lib/learning-state";
+import type { FinalSchedule } from "../lib/practice-finals";
 import { type Prep, type Routes, routesFor } from "../lib/prep";
 import type { ReasonLookup } from "../lib/reasons";
 import { type Rules, resolveRules } from "../lib/rules";
 import { loadChecks } from "./checklist";
+import { finalScheduleFor } from "./practice-test";
 import { plannedProblemIds } from "./prep";
 import { examFor, studentFor } from "./settings";
 
@@ -73,6 +76,8 @@ export type Loaded = {
   attemptById: Map<string, EngineAttempt>;
   model: StudentModel;
   lookup: ReasonLookup;
+  /** The Final Exam: the practice finals' schedule (null for Integration Review, or when the Final Exam Test is off). */
+  finals: FinalSchedule | null;
 };
 
 export async function loadStudentModel(q: Q, student: Student, now = new Date(), prep: Prep = "exam4"): Promise<Loaded> {
@@ -194,6 +199,8 @@ export async function loadStudentModel(q: Q, student: Student, now = new Date(),
     if (todayISO(i.createdAt) >= threeDaysAgo) skippedRecent.set(unit, (skippedRecent.get(unit) ?? 0) + 1);
   }
   const minutesUsedToday = atts.filter((a) => todayISO(a.openedAt) === today).reduce((m, a) => m + a.activeSeconds, 0) / 60;
+  // The Final Exam: practice-final days keep the exam and its review free (the plan's other work shrinks).
+  const finals = prep === "final" ? await finalScheduleFor(q, testFor("final"), student.id, availability, examDate, now) : null;
 
   const model = computeModel({
     today,
@@ -210,6 +217,7 @@ export async function loadStudentModel(q: Q, student: Student, now = new Date(),
     includeSupplementary: prep === "exam4" && student.supplementaryOptIn,
     ticked,
     minutesUsedToday,
+    reservedMinutes: finals?.reservedMinutes,
     challengeDoneToday: sessions.length > 0,
     skippedToday,
     skippedRecent,
@@ -244,6 +252,7 @@ export async function loadStudentModel(q: Q, student: Student, now = new Date(),
     attemptById: new Map(engineAttempts.map((a) => [a.id, a])),
     model,
     lookup,
+    finals,
   };
 }
 
