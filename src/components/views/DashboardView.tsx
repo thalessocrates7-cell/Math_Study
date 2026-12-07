@@ -2,6 +2,7 @@ import { ArrowRight, BadgeCheck, CalendarDays, ChevronRight, CircleCheck, Clipbo
 import Link from "next/link";
 import { FINAL_POOL } from "@content/index";
 import { problemLabel, RatingPill } from "@/components/Badges";
+import { dayName, scheduleWhat } from "@/components/practice-test/PracticeFinals";
 import { ScoreStrip } from "@/components/practice-test/ScoreStrip";
 import { PageTransition } from "@/components/PageTransition";
 import { ProgressBar } from "@/components/Progress";
@@ -14,6 +15,7 @@ import { defaultSection, planHref } from "@/lib/checklist";
 import { computeCoverage } from "@/lib/coverage";
 import { clockHHMM, formatFullDate, formatLongDate, greeting } from "@/lib/dates";
 import { testFor } from "@content/tests";
+import { mockBase } from "@/lib/practice-test";
 import { countdownLabel, countdownTo, formatExamTime, practiceLink, type Prep } from "@/lib/prep";
 import { loadChecks } from "@/server/checklist";
 import { getTestSettings, loadTestOverview, predictionFor } from "@/server/practice-test";
@@ -72,6 +74,8 @@ export async function DashboardView({ prep }: { prep: Prep }) {
   const hasQuestions = loaded.problems.some((p) => p.active);
   const chapterList = FINAL_POOL.map((c) => c.chapter).join(", ").replace(/, (\d+)$/, " and $1");
   const unit = final ? "Chapters" : "Sections";
+  // The Final: today's practice final, or the next one on the schedule.
+  const finalDay = loaded.finals?.next ?? null;
 
   return (
     <PageTransition>
@@ -162,16 +166,33 @@ export async function DashboardView({ prep }: { prep: Prep }) {
                 <p className="small text-2">
                   {test.def.text.card} {test.tried} of {test.total} tried.
                 </p>
+                {finalDay ? (
+                  <p className="small">
+                    <strong>{dayName(finalDay.day, today)}:</strong> {scheduleWhat(finalDay)}.{" "}
+                    <Link href={finalDay.kind === "review" ? `${test.def.base}#lost` : mockBase(test.def)}>
+                      {finalDay.kind === "review" ? "See the points you lost" : finalDay.day === today ? "Start it" : "See the practice finals"}
+                    </Link>
+                  </p>
+                ) : null}
               </div>
             </div>
             <div className="test-card-score">
-              <p className="small">
-                Predicted <strong className="num">{test.prediction.median}%</strong>{" "}
-                <span className="text-2">
-                  (likely {test.prediction.low}–{test.prediction.high}%, for fun)
-                </span>
-              </p>
-              <ScoreStrip low={test.prediction.low} high={test.prediction.high} median={test.prediction.median} compact />
+              {test.prediction.paper ? (
+                <p className="small">
+                  Predicted about <strong className="num">{test.prediction.median}</strong> / 100 points{" "}
+                  <span className="text-2">
+                    (likely {test.prediction.low}–{test.prediction.high}, for fun)
+                  </span>
+                </p>
+              ) : (
+                <p className="small">
+                  Predicted <strong className="num">{test.prediction.median}%</strong>{" "}
+                  <span className="text-2">
+                    (likely {test.prediction.low}–{test.prediction.high}%, for fun)
+                  </span>
+                </p>
+              )}
+              <ScoreStrip low={test.prediction.low} high={test.prediction.high} median={test.prediction.median} compact points={Boolean(test.prediction.paper)} />
             </div>
             <Link className="btn btn-secondary" href={test.def.base}>
               Open the {test.def.name}

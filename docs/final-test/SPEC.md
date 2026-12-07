@@ -1,7 +1,7 @@
 # Final Exam Test: specification and hand-off
 
 Status: **built on branch `final-exam-test`, not live.**
-- Commits: `805d9f3` (the Exam 4 Test's code shared through a `TestDef`, migration 0005), `380cefd` (the 130 items and their unit tests), then the pages' fixes and browser tests.
+- Commits: `805d9f3` (the Exam 4 Test's code shared through a `TestDef`, migration 0005), `380cefd` (the 130 items and their unit tests), `f9113c4` (the pages' fixes and browser tests), then the practice finals: `ac9c20f` (blueprint, Finals 1–4, rubrics, migration 0006), `f6b8b11` (the engine) and the pages (Stage 4). See "Practice finals" below.
 - The Final is **Mon 2026-12-14, 2:00 PM ET**, cumulative over Chapters 2–5 plus 6.1.
 - The approved plan is `~/.claude/plans/c-users-thale-downloads-attach-tranquil-lantern-of-cba7c8b3-217d-4607-9df9-093b1ebc4e52.md`. This file records what was built, where it differs from the plan, and how to extend it. The Exam 4 Test's spec (`docs/exam4-test/SPEC.md`) describes the shared machinery in more depth: answer checking, the mock exam's rules and the predictor's constants.
 
@@ -81,12 +81,34 @@ The same as the Exam 4 Test's (`src/lib/practice-test.ts`), keyed by the test:
 - Lost on an item opens walk-through step 1; the last step goes back to the item; Got it moves to the next item in the topic, and at the end of a topic back to `/final-exam/test#topic-F#`.
 - True/false works as on the Exam 4 Test: no answer before the pick, then right or wrong and why, and one button that saves.
 - **Kept out of the planner:** the Final's Study Plan, sessions, progress and coverage leave out kind `test` (`finalLists` in `src/server/progress.ts`), so they still count the 102 chapter questions. The Review Queue includes the test's problems, as on the Exam 4 Test.
-- **First suggestion for a new student:** the hub picks the topic worth the most points first. On a 10-problem final that is Differentiation rules (it gets the tenth problem), which has no instructor's problems, so a new student starts at "Exam-style 1" there, and the reason given is the points. Where the top topic has instructor's problems (as on the Exam 4 Test), they come first with "Start with your instructor's own review problems."
+- **First suggestion for a new student:** the hub picks the topic worth the most points first. On a practice final that is extrema and the shape of a graph (F6), which has no instructor's problems, so a new student starts at "Exam-style 1" there, and the reason given is the points. Where the top topic has instructor's problems (as on the Exam 4 Test), they come first with "Start with your instructor's own review problems."
 
-## Mock exam
+## Practice finals
 
-- **Lengths:** full, by default 120 min, 10 problems and 8 true/false at 15%; quick, 30 min, 3 problems and 3 true/false.
-- **Composition** (`composeMock`): true/false first, then the problems topic by topic. With 10 problems every topic gets one and Differentiation rules a second; about 30% prefer the instructor's problems; unseen problems come first. That gives **five different full practice finals before any problem repeats** (F2 and F7 have 6 items each, F4 has 10 for its two a mock, and the 40 statements cover five mocks of 8).
+The Final's timed exams are a **fixed, numbered set** (Practice Final 1, 2, ...), the same for every student, so a student can retake one and compare. They replaced the random full mock on the Final (the quick mock stays). Finals 1–4 are built; Finals 5–8 are content still to add (`content/practice-finals.ts`), and nothing else changes when they arrive.
+
+**Format** (`content/final-blueprint.ts`), the instructor's Exam 3 format doubled to 100 points:
+
+| Part | Questions | Points | Calculator |
+|---|---|---|---|
+| I, True/False and Conceptual Questions | 8 true/false at ½, 4 conceptual at 1 | 8 | no |
+| II, Applying the Concepts | 11 at 3–4 points, at least 2 read a graph | 42 | no |
+| III, Applications | 8 at 5–7 points | 50 | yes |
+
+31 questions, 100 points, 2 hours (`FINAL_FORMAT`: 120 min, the admin card sets only the length). About 13 points on limits, 20 on derivatives, 38 on applications of derivatives and 29 on integration.
+
+- **Rotation:** each of the 31 slots has a family of concepts; families never share one, so no concept is on a final twice, and final n takes the n-th concept of each family, so a concept comes back later with a different question. No item is on two finals. `tests/practice-finals.test.ts` checks every final against the blueprint.
+- **New items for them:** 16 conceptual "explain" questions (`F#-c#`, a 2,000-character answer box), 10 graph questions (`F#-g#`, a plot with filled and open dots, dashed curves and asymptotes), 14 more exam-style problems and 1 more true/false statement: **171 items** in all (36 instructor's, 68 exam-style, 10 graph, 16 conceptual, 41 true/false).
+- **Rubrics** (`content/final-rubrics.ts`): every free-response and conceptual question has a checklist whose points add up to the question's points; sketch questions also have a model graph. After handing in, the student ticks the lines they earned (`markRubric`); a right auto-checked answer gets every line. True/false is ½ point or nothing.
+- **Runs:** `mock_runs.kind = 'paper'` with `mock_runs.paper` (migration 0006). One open run per test, as before. Results show each question's points, points per part, the worked solution, the model graph and "Walk through it" where points were lost.
+- **Prediction in points:** with practice finals, the predictor simulates one of them per run, question by question at its own points, and shows "about N / 100 points (likely low–high)", the expected points per part and the points each topic could add. The Exam 4 Test's predictor is unchanged.
+- **Schedule** (`src/lib/practice-finals.ts`): one practice final per study day up to the Final, in order; a missed day moves the rest forward; the last study day before the Final is for review ("the points you lost"); spare days retake the lowest-scoring final; a final handed in or running today stays on today. A day with less study time than a final is flagged "short", with a link to the study times. On a practice-final day the Final's planner keeps up to 2 h 30 min free (the final plus 30 min to go over it), so the day's other work shrinks.
+- **Where it shows:** the practice finals page (`/final-exam/test/mock`: the next one, all finals with best scores, the format, the schedule, the quick mock), the Final Exam Test page (the prediction in points, the schedule, "Points you lost in practice finals" with walk-through and practice links, the runs in points), the Final Dashboard card (today's or the next final, the prediction in points) and the Final Study Plan (the schedule at the top).
+- **Points you lost:** every question on a handed-in final that missed points, judged by its latest marked run (a retake that earns them back takes it off), biggest loss first.
+
+## Quick mock
+
+- 30 min, 3 problems and 3 true/false, composed at random (`composeMock`): true/false first, then problems topic by topic, unseen first.
 - **Kept apart from the Exam 4 Test's:** `mock_runs.preparation` (migration 0005), so a student can have one open run on each test; the hub, history and results only show the test's own runs.
 - Everything else (server-kept deadline, autosave, hand-in, self-marking, results with worked solutions) is the Exam 4 Test's.
 
@@ -101,7 +123,8 @@ The Exam 4 Test's predictor (`src/lib/predictor.ts`) with the Final's topics and
 - **Migration** `drizzle/0005_final_test.sql`, additive only:
   - `mock_runs.preparation` (the existing enum, default `'exam4'`, so old runs stay Exam 4's)
   - `settings.final_test_settings` and `students.final_test_profile`, both jsonb, default `{}`
-- **Seed:** sections F1–F10 with preparation `final` and kind `test`, and the 130 problems.
+- **Migration** `drizzle/0006_practice_papers.sql`, additive only: `mock_runs.paper` (smallint, null for every other run).
+- **Seed:** sections F1–F10 with preparation `final` and kind `test`, and the 171 problems.
 - **Upgrade test:** to do before release (build a database with `main`'s code, open it with this branch, compare).
 
 ## Tests
@@ -112,9 +135,9 @@ The Exam 4 Test's predictor (`src/lib/predictor.ts`) with the Final's topics and
 ## Release
 
 1. **Review locally:** `npx next build`, then `$env:PGLITE_DIR="$env:TEMP\mth263-final-test-review"; npx next start -p 3266`, and open http://localhost:3266. The local database migrates and seeds itself.
-2. **Upgrade test** for 0005: a database built with `main`'s code (students, ratings, Exam 4 mocks, test settings, a profile), opened with this branch. Old rows unchanged, old runs read `exam4`, Exam 4's settings intact, both environments' numbers identical.
+2. **Upgrade test** for 0005 and 0006: a database built with `main`'s code (students, ratings, Exam 4 mocks, test settings, a profile), opened with this branch. Old rows unchanged, old runs read `exam4` with no paper, Exam 4's settings intact, both environments' numbers identical.
 3. **Back up**, with the owner's OK: a CSV export from `/admin` and a Neon branch.
-4. **Merge** `final-exam-test` into `main` and push only when the owner says "push". Vercel runs 0005 and the seed. `vercel.json` disables preview builds for `final-exam-test`.
+4. **Merge** `final-exam-test` into `main` and push only when the owner says "push". Vercel runs 0005, 0006 and the seed. `vercel.json` disables preview builds for `final-exam-test`.
 5. **Check the live site signed out**; the owner checks signed in.
 
 ## Ideas for later

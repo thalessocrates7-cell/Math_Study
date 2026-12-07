@@ -1,23 +1,46 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Send, Timer } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calculator, PencilLine, Send, Timer } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { PartId } from "@content/practice-test";
+import type { PlotSpec, ProblemImage } from "@content/types";
 import { saveMockAnswerAction, submitMockAction } from "@/app/actions/practice-test";
+import { FunctionPlot } from "@/components/FunctionPlot";
+import { SourceFigure } from "@/components/SourceFigure";
 import { previewTex } from "@/lib/grade";
+
+/** What the student marks a sketch question with (the sketch itself is on paper). */
+export const SKETCHED = "Sketched on paper";
 
 export type RunnerItem = {
   id: string;
-  kind: "tf" | "free";
+  /** concept: a few sentences; sketch: drawn on paper (no box); free: a final answer. */
+  kind: "tf" | "free" | "concept" | "sketch";
   /** "Question 3" */
   label: string;
+  /** Its number in the navigator (restarting in each part on a practice final). */
+  number: number;
+  /** A practice final's part, and the question's points. */
+  part?: PartId | null;
+  points?: number | null;
   statementHtml: string;
+  figure?: PlotSpec | null;
+  image?: ProblemImage | null;
   /** What to type, for free-response questions the site can check. */
   inputHint: string | null;
   answer: { value?: string; tf?: boolean | null; seconds?: number };
 };
 
+export type RunnerPart = { id: PartId; title: string; calculator: boolean; points: number };
+
 type Answer = RunnerItem["answer"];
+
+function pointsWord(p: number): string {
+  const r = Math.round(p * 2) / 2;
+  const txt = r === Math.floor(r) ? String(r) : r < 1 ? "½" : `${Math.floor(r)}½`;
+  return `${txt} point${r === 1 ? "" : "s"}`;
+}
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 type KatexLike = { renderToString: (tex: string, opts: Record<string, unknown>) => string };
@@ -35,7 +58,20 @@ function clock(ms: number): string {
  * A running mock exam: one question at a time, a navigator to jump around (as on paper), answers
  * that save as they are typed, and a clock that hands the run in when it reaches zero.
  */
-export function MockRunner({ runId, title, remainingMs, items }: { runId: string; title: string; remainingMs: number; items: RunnerItem[] }) {
+export function MockRunner({
+  runId,
+  title,
+  remainingMs,
+  items,
+  parts,
+}: {
+  runId: string;
+  title: string;
+  remainingMs: number;
+  items: RunnerItem[];
+  /** A practice final's parts (the navigator and headings follow them). */
+  parts?: RunnerPart[];
+}) {
   const router = useRouter();
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => Object.fromEntries(items.map((i) => [i.id, i.answer])));
@@ -140,12 +176,16 @@ export function MockRunner({ runId, title, remainingMs, items }: { runId: string
   const a = answers[item.id] ?? {};
   const tex = item.kind === "free" && a.value?.trim() ? previewTex(a.value) : null;
   const previewHtml = tex && katex ? katex.renderToString(tex, { throwOnError: false, output: "htmlAndMathml", strict: "ignore", trust: false }) : null;
-  // The navigator groups the questions the way the paper does: the true/false section, then the problems.
+  // The navigator groups the questions the way the paper does: by part on a practice final, else the
+  // true/false section, then the problems.
   const entries = items.map((i, n) => ({ i, n }));
-  const navGroups = [
-    { key: "tf", name: "True or false", entries: entries.filter((e) => e.i.kind === "tf") },
-    { key: "free", name: "Problems", entries: entries.filter((e) => e.i.kind === "free") },
-  ].filter((g) => g.entries.length > 0);
+  const navGroups = parts
+    ? parts.map((p) => ({ key: p.id, name: `Part ${p.id} · ${pointsWord(p.points)}`, entries: entries.filter((e) => e.i.part === p.id) }))
+    : [
+        { key: "tf", name: "True or false", entries: entries.filter((e) => e.i.kind === "tf") },
+        { key: "free", name: "Problems", entries: entries.filter((e) => e.i.kind !== "tf") },
+      ].filter((g) => g.entries.length > 0);
+  const part = parts?.find((p) => p.id === item.part) ?? null;
 
   return (
     <div className="mock">
@@ -182,7 +222,7 @@ export function MockRunner({ runId, title, remainingMs, items }: { runId: string
                       aria-label={`${i.label}${answered(i) ? ", answered" : ", not answered yet"}`}
                       onClick={() => go(n)}
                     >
-                      {n + 1}
+                      {parts ? i.number : n + 1}
                     </button>
                   </li>
                 ))}
@@ -196,11 +236,28 @@ export function MockRunner({ runId, title, remainingMs, items }: { runId: string
       </nav>
 
       <section className="card mock-question" aria-labelledby="q-heading">
+        {part ? (
+          <p className="mock-part small">
+            <span className="pill pill-neutral">Part {part.id}</span>
+            <span className="text-2">{part.title}</span>
+            <span className="text-2">
+              {part.calculator ? (
+                <>
+                  · <Calculator size={14} aria-hidden="true" style={{ verticalAlign: -2 }} /> Calculator allowed
+                </>
+              ) : (
+                "· No calculator"
+              )}
+            </span>
+          </p>
+        ) : null}
         <h2 id="q-heading" ref={headingRef} tabIndex={-1} className="card-title">
           {item.label}
-          <span className="small text-2"> of {items.length}</span>
+          {parts ? null : <span className="small text-2"> of {items.length}</span>}
+          {typeof item.points === "number" ? <span className="mock-points"> ({pointsWord(item.points)})</span> : null}
         </h2>
         <div className="rich statement" dangerouslySetInnerHTML={{ __html: item.statementHtml }} />
+        {item.figure ? <FunctionPlot spec={item.figure} /> : item.image ? <SourceFigure image={item.image} /> : null}
 
         {item.kind === "tf" ? (
           <fieldset className="tf">
@@ -219,6 +276,40 @@ export function MockRunner({ runId, title, remainingMs, items }: { runId: string
               ))}
             </div>
           </fieldset>
+        ) : item.kind === "concept" ? (
+          <div className="field mock-answer">
+            <label className="label" htmlFor={`a-${item.id}`}>
+              Your answer
+            </label>
+            <p className="field-hint" id={`h-${item.id}`}>
+              A few sentences, as you would write them on the exam. You&apos;ll mark it with the grader&apos;s checklist afterwards.
+            </p>
+            <textarea
+              id={`a-${item.id}`}
+              key={item.id}
+              className="textarea"
+              rows={5}
+              maxLength={2000}
+              aria-describedby={`h-${item.id}`}
+              value={a.value ?? ""}
+              onChange={(e) => update(item.id, { value: e.target.value })}
+            />
+          </div>
+        ) : item.kind === "sketch" ? (
+          <div className="mock-sketch">
+            <p className="small">
+              <PencilLine size={16} aria-hidden="true" style={{ verticalAlign: -3, marginRight: 6 }} />
+              Sketch it on paper. After you hand in, you&apos;ll compare it with a model graph and mark it with the grader&apos;s checklist.
+            </p>
+            <button
+              type="button"
+              className={`btn btn-sm ${a.value === SKETCHED ? "btn-primary" : "btn-secondary"}`}
+              aria-pressed={a.value === SKETCHED}
+              onClick={() => update(item.id, { value: a.value === SKETCHED ? "" : SKETCHED })}
+            >
+              {a.value === SKETCHED ? "Sketched on paper" : "I've sketched it"}
+            </button>
+          </div>
         ) : (
           <div className="field mock-answer">
             <label className="label" htmlFor={`a-${item.id}`}>
@@ -259,6 +350,7 @@ export function MockRunner({ runId, title, remainingMs, items }: { runId: string
             Previous
           </button>
           <span className="small text-2 num ws-pager-label">
+            {parts && item.part ? `Part ${item.part} · ` : ""}
             {current + 1} of {items.length}
           </span>
           {current < items.length - 1 ? (
@@ -277,7 +369,7 @@ export function MockRunner({ runId, title, remainingMs, items }: { runId: string
 
       <dialog ref={confirmRef} className="sheet confirm-sheet" aria-labelledby="handin-title">
         <div className="sheet-head">
-          <h2 id="handin-title">Hand in the mock exam?</h2>
+          <h2 id="handin-title">Hand in {parts ? title : "the mock exam"}?</h2>
         </div>
         <div className="sheet-body">
           <p>

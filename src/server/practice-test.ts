@@ -7,14 +7,15 @@ import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { TestDef, TestItem, TestPrep } from "../../content/practice-test";
 import { findTestItem, itemOn, testFor } from "../../content/tests";
 import type { Q } from "../db/client";
-import { attempts, mockRuns, problems, sections, settings, students, type MockRun, type Problem } from "../db/schema";
+import { attempts, mockRuns, problems, sections, settings, students, type MockRun, type Problem, type Student } from "../db/schema";
 import { todayISO } from "../lib/dates";
 import { summarize, type ProblemStatus } from "../lib/mastery";
 import { composeMock, composePaper, earnedPoints, gradeRun, mockShape, rubricTicks, scoreRun, verdictForTicks, type MockAnswer, type MockKind, type MockResults } from "../lib/mock";
-import type { Availability } from "../lib/availability";
+import { type Availability, DEFAULT_AVAILABILITY, parseAvailability } from "../lib/availability";
 import { availableFinals, finalSchedule, type FinalSchedule } from "../lib/practice-finals";
 import { type Evidence, practiceScore, predict, type Prediction, type TestProfile } from "../lib/predictor";
 import { resolveTestSettings, type TestSettings } from "../lib/test-settings";
+import { examFor, studentFor } from "./settings";
 
 // ---------------------------------------------------------------- settings
 
@@ -333,6 +334,19 @@ export async function finalScheduleFor(
   const [s, runs] = await Promise.all([getTestSettings(q, def.prep), listPaperRuns(q, def.prep, studentId)]);
   if (!s.enabled) return null;
   return finalSchedule({ now, examDate, availability, finals, runs, minutes: s.minutes });
+}
+
+/**
+ * The same schedule for a page that hasn't loaded the planner: the student's own study times and
+ * exam date for the test's preparation (the defaults until they set their own).
+ */
+export async function practiceFinalSchedule(q: Q, def: TestDef, student: Student, now = new Date()): Promise<FinalSchedule | null> {
+  if (!def.papers) return null;
+  const [row] = await q.select().from(settings).where(eq(settings.id, 1));
+  const own = studentFor(def.prep, student);
+  const examDate = own.examDateOverride ?? examFor(def.prep, row).classDate;
+  const availability = parseAvailability(own.availability) ?? DEFAULT_AVAILABILITY;
+  return finalScheduleFor(q, def, student.id, availability, examDate, now);
 }
 
 /** A little grace for the last save racing the clock. */

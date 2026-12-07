@@ -9,8 +9,8 @@
  *  - <practice>/<id>?w=<item>&k=<n>   step n of <item>'s walk-through (then the next step, then back)
  * A problem from the test's own sections (T1–T8, F1–F10) counts as a test item even without ?x=1.
  */
-import { ALL_TESTS, isTestProblemId, itemOn } from "../../content/tests";
-import type { TestDef, TestItem, TestPrep } from "../../content/practice-test";
+import { ALL_TESTS, findTestItem, isTestProblemId, itemOn } from "../../content/tests";
+import type { PartId, TestDef, TestItem, TestPrep } from "../../content/practice-test";
 import { routesFor, TEST_BASE } from "./prep";
 
 export { isTestProblemId, TEST_BASE };
@@ -110,6 +110,36 @@ export function itemLabel(item: TestItem): string {
   if (item.kind === "tf") return `True or false ${n}`.trim();
   if (item.kind === "concept" || m?.[1] === "c") return `Conceptual ${n}`.trim();
   return m?.[1] === "g" ? `Graph ${n}` : `Exam-style ${n}`.trim();
+}
+
+/** A mock run's name: "Practice Final 2", "Full mock exam" or "Quick mock exam". */
+export function runTitle(run: { kind: string; paper?: number | null }): string {
+  if (run.kind === "paper") return `Practice Final ${run.paper ?? ""}`.trim();
+  return run.kind === "full" ? "Full mock exam" : "Quick mock exam";
+}
+
+/**
+ * Where each question of a run sits on the paper: its part, and its number within that part (numbers
+ * restart in each part, as on the printed exam). A run without parts numbers its questions 1, 2, 3, ...
+ */
+export function paperNumbering(itemIds: readonly string[]): Map<string, { part: PartId | null; n: number }> {
+  const out = new Map<string, { part: PartId | null; n: number }>();
+  const count = new Map<PartId | null, number>();
+  for (const id of itemIds) {
+    const part = findTestItem(id)?.part ?? null;
+    const n = (count.get(part) ?? 0) + 1;
+    count.set(part, n);
+    out.set(id, { part, n });
+  }
+  return out;
+}
+
+/** Points as written on an exam: whole numbers as they are, halves as ½ ("3½", "½"). */
+export function pointsText(x: number): string {
+  const r = Math.round(x * 2) / 2;
+  const whole = Math.floor(r);
+  if (r === whole) return String(whole);
+  return whole === 0 ? "½" : `${whole}½`;
 }
 
 /** Where rating a problem in a test context goes next. */

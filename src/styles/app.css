@@ -4703,6 +4703,363 @@ details.table-view summary {
   gap: var(--space-2);
 }
 
+/* ============================================================ practice finals */
+.title-icon {
+  display: inline-block;
+  margin-right: var(--space-2);
+  color: var(--accent-text);
+  vertical-align: -3px;
+}
+
+/* The schedule: one row per study day (day, what to do, a note). */
+.sched-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sched-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.sched-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+@media (min-width: 720px) {
+  .sched-row {
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+}
+
+.sched-day {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-today .sched-day {
+  color: var(--accent-text);
+}
+
+.sched-what {
+  font-weight: 650;
+  text-wrap: pretty;
+}
+
+.sched-done .sched-what {
+  color: var(--text-2);
+}
+
+.sched-check {
+  margin-right: 6px;
+  color: var(--success-icon);
+  vertical-align: -2px;
+}
+
+.sched-note {
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-note-short {
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.sched-warn {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+.sched-warn svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning-icon);
+}
+
+/* Points per part: label, a thin bar, "34 / 42". */
+.part-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label value" "track track";
+  gap: 6px var(--space-3);
+  align-items: baseline;
+}
+
+@media (min-width: 720px) {
+  .part-bar {
+    grid-template-columns: 14rem minmax(0, 1fr) 5.5rem;
+    grid-template-areas: "label track value";
+    align-items: center;
+  }
+}
+
+.part-bar-label {
+  display: flex;
+  flex-direction: column;
+  grid-area: label;
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.part-bar-title {
+  font-weight: 500;
+}
+
+.part-bar-track {
+  position: relative;
+  grid-area: track;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--track-edge);
+}
+
+.part-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-pill);
+  background: var(--chart-accent);
+}
+
+.part-bar-value {
+  grid-area: value;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  text-align: right;
+}
+
+.predict-about,
+.predict-of {
+  font-size: var(--text-md);
+}
+
+.predict-of {
+  margin-left: calc(-1 * var(--space-2));
+  font-weight: 650;
+}
+
+/* The practice finals page: one row per final. */
+.paper-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.paper-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+@media (min-width: 720px) {
+  .paper-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.paper-name {
+  font-weight: 700;
+}
+
+.paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.paper-actions form {
+  display: contents;
+}
+
+.paper-format {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper-format li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+
+.paper-format strong {
+  min-width: 4.5rem;
+}
+
+/* The running practice final: the part a question is in, and its points. */
+.mock-part {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.mock-points {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mock-sketch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.mock-sketch .btn {
+  align-self: flex-start;
+}
+
+/* Results of a practice final: the questions under their part, and each question's rubric. */
+.results-part {
+  margin-top: var(--space-6);
+}
+
+.results-part > h2 {
+  font-size: var(--text-lg);
+  text-wrap: balance;
+}
+
+.results-part .results-list {
+  margin-top: var(--space-3);
+}
+
+.result-points {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.rubric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.rubric legend {
+  padding: 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.rubric-line {
+  display: grid;
+  grid-template-columns: auto 2.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  min-height: 44px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rubric-line:hover {
+  background: var(--surface-hover);
+}
+
+.rubric-line input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--chart-accent);
+}
+
+.rubric-pts {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rubric-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sched-top {
+  margin-bottom: var(--space-5);
+}
+
+.pre-wrap {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lost-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+}
+
+.lost-row:first-child {
+  padding-top: 0;
+}
+
+.lost-row .row-main {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.lost-list .row-sub {
+  font-variant-numeric: tabular-nums;
+}
 @media (forced-colors: active) {
   .score-range {
     forced-color-adjust: none;

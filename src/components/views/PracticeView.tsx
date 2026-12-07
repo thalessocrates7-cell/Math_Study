@@ -428,6 +428,7 @@ export async function PracticeView({ prep, params, searchParams }: PracticeProps
           figure={problem.figure ? <FunctionPlot spec={problem.figure} /> : problem.image ? <SourceFigure image={problem.image} /> : null}
           hintsHtml={problem.hints.map((h) => renderRich(h))}
           answerHtml={renderRich(problem.answer)}
+          answerExtra={ownItem?.modelGraph ? <FunctionPlot spec={ownItem.modelGraph} /> : null}
           steps={problem.steps.map((s) => ({ title: s.title, html: renderRich(s.body) }))}
           note={data.note}
           pager={pager}

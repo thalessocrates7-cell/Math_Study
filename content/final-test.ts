@@ -617,7 +617,7 @@ export const FINAL_TEST: TestDef = {
   text: {
     intro:
       "Here are your instructor's Exam 1 and Exam 4 review problems, harder exam-style problems on all four chapters and a true/false section, each with a walk-through for when you're stuck.",
-    card: "Your instructor's review problems, harder exam-style problems on all four chapters and true/false, with walk-throughs.",
+    card: "Your instructor's review problems, exam-style problems on all four chapters, true/false and timed practice finals, with walk-throughs.",
     fullMock: "Every topic from all four chapters, mostly the harder exam-style problems, the way a cumulative final is set.",
     start: "Start with your instructor's own review problems.",
     harder:

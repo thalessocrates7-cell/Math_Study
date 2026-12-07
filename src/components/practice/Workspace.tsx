@@ -33,6 +33,8 @@ export type WorkspaceProps = {
   figure: React.ReactNode;
   hintsHtml: string[];
   answerHtml: string;
+  /** Shown under the answer (a sketch question's model graph). */
+  answerExtra?: React.ReactNode;
   steps: Array<{ title: string; html: string }>;
   note: string;
   /**
@@ -296,6 +298,7 @@ export function Workspace(props: WorkspaceProps) {
               </button>
               <div id="answer-panel" role="region" aria-label="Answer" className="assist-panel" hidden={!answerOpen}>
                 <Html html={props.answerHtml} />
+                {props.answerExtra ?? null}
               </div>
 
               <button ref={solutionBtn} type="button" className="assist-btn" aria-haspopup="dialog" onClick={openSolution}>

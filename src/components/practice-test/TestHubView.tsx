@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardCheck, Timer } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Route, Timer } from "lucide-react";
 import Link from "next/link";
 import type { TestDef } from "@content/practice-test";
 import { testFor } from "@content/tests";
@@ -9,15 +9,28 @@ import { getDb } from "@/db/client";
 import type { MockRun } from "@/db/schema";
 import { requireStudent } from "@/lib/auth";
 import { formatFullDate, formatMonthDay, todayISO } from "@/lib/dates";
-import { itemLabel, mockBase, testHref, topicShort } from "@/lib/practice-test";
+import { itemLabel, mockBase, pointsText, runTitle, testHref, topicShort, walkHref } from "@/lib/practice-test";
 import { mockShape, scoreRun } from "@/lib/mock";
+import { type LostPoints, pointsLost } from "@/lib/practice-finals";
 import type { Prediction, TopicEstimate } from "@/lib/predictor";
 import { PREDICTOR } from "@/lib/predictor";
 import { countdownTo, type Prep, routesFor } from "@/lib/prep";
 import { renderPreview } from "@/lib/tex";
 import type { TestSettings } from "@/lib/test-settings";
-import { getTestSettings, listMocks, loadTestOverview, openMock, pickNextBest, predictionFor, profileFor, type ItemRow } from "@/server/practice-test";
+import {
+  getTestSettings,
+  listMocks,
+  listPaperRuns,
+  loadTestOverview,
+  openMock,
+  pickNextBest,
+  practiceFinalSchedule,
+  predictionFor,
+  profileFor,
+  type ItemRow,
+} from "@/server/practice-test";
 import { getExam } from "@/server/settings";
+import { FinalsScheduleCard, PartBars, PointsLine, predictedParts } from "./PracticeFinals";
 import { ProfileForm } from "./ProfileForm";
 import { ScoreStrip } from "./ScoreStrip";
 import { TopicHashOpener } from "./TopicHashOpener";
@@ -68,8 +81,9 @@ function whyNext(def: TestDef, row: ItemRow, p: Prediction): string {
 
 function basisText(p: Prediction): string {
   const from = p.priorFrom === "past-exams" ? "your earlier exams" : "a typical class average";
-  if (p.evidenceCount === 0) return `No answers yet, so this is a starting guess from ${from}. It sharpens as you practice and take mock exams.`;
-  return `From ${p.evidenceCount} answer${p.evidenceCount === 1 ? "" : "s"} so far and ${from}. More practice, and a timed mock, narrow the range.`;
+  if (p.evidenceCount === 0)
+    return `No answers yet, so this is a starting guess from ${from}. It sharpens as you practice and take ${p.paper ? "practice finals" : "mock exams"}.`;
+  return `From ${p.evidenceCount} answer${p.evidenceCount === 1 ? "" : "s"} so far and ${from}. More practice, and ${p.paper ? "a practice final" : "a timed mock"}, narrow the range.`;
 }
 
 function HowItWorks({ def, p, s }: { def: TestDef; p: Prediction; s: TestSettings }) {
@@ -78,8 +92,8 @@ function HowItWorks({ def, p, s }: { def: TestDef; p: Prediction; s: TestSetting
     <ul className="how-list small text-2">
       <li>
         It starts from {p.priorFrom === "past-exams" ? `your earlier exams (about ${Math.round(p.priorScore * 100)}%)` : `a typical exam score (${Math.round(PREDICTOR.priorScore * 100)}%)`} and
-        updates topic by topic with every rating and mock answer. Mock answers count more, recent work counts more than old work, and help
-        you used (hints, the answer, the worked solution) counts against a Got it.
+        updates topic by topic with every rating and {p.paper ? "practice-final" : "mock"} answer. Those count more, recent work counts more than
+        old work, and help you used (hints, the answer, the worked solution) counts against a Got it.
       </li>
       <li>{def.text.harder}</li>
       <li>
@@ -89,16 +103,23 @@ function HowItWorks({ def, p, s }: { def: TestDef; p: Prediction; s: TestSetting
       <li>
         {pace
           ? `Your clean solves take about ${Math.max(1, Math.round(pace / 60))} min a problem; the exam allows about ${Math.round(p.pace.budgetSeconds / 60)} min each${p.pace.finish < 1 ? `, so at this pace you'd reach about ${Math.round(p.pace.finish * 100)}% of the problems` : ""}.`
-          : `Pace isn't counted yet: take a timed mock exam to include it (the exam allows about ${Math.round(p.pace.budgetSeconds / 60)} min a problem).`}
+          : `Pace isn't counted yet: take ${p.paper ? "a practice final" : "a timed mock exam"} to include it (the exam allows about ${Math.round(p.pace.budgetSeconds / 60)} min a problem).`}
       </li>
       {p.checkIn !== 0 ? (
         <li>
           Your night-before check-in moves it {p.checkIn > 0 ? "up" : "down"} {Math.abs(p.checkIn)} point{Math.abs(p.checkIn) === 1 ? "" : "s"}.
         </li>
       ) : null}
-      <li>
-        The range is the middle 80% of 2,000 simulated exams in this format: {s.problems} problems and {s.tf} true/false in {s.minutes} minutes.
-      </li>
+      {p.paper ? (
+        <li>
+          The range is the middle 80% of 2,000 simulated practice finals: each one a practice final&apos;s real questions at their own points (
+          {p.paper.questions} questions, 100 points, {s.minutes} minutes).
+        </li>
+      ) : (
+        <li>
+          The range is the middle 80% of 2,000 simulated exams in this format: {s.problems} problems and {s.tf} true/false in {s.minutes} minutes.
+        </li>
+      )}
     </ul>
   );
 }
@@ -111,13 +132,15 @@ export async function TestHubView({ prep }: { prep: Prep }) {
   const db = await getDb();
   const now = new Date();
   const today = todayISO(now);
-  const [settings, overview, prediction, mocks, running, exam] = await Promise.all([
+  const [settings, overview, prediction, mocks, running, exam, schedule, paperRuns] = await Promise.all([
     getTestSettings(db, prep),
     loadTestOverview(db, def, student.id),
     predictionFor(db, def, student, now),
     listMocks(db, prep, student.id),
     openMock(db, prep, student.id, now),
     getExam(db, prep),
+    def.papers ? practiceFinalSchedule(db, def, student, now) : Promise.resolve(null),
+    def.papers ? listPaperRuns(db, prep, student.id) : Promise.resolve([]),
   ]);
 
   if (!settings.enabled) {
@@ -149,6 +172,8 @@ export async function TestHubView({ prep }: { prep: Prep }) {
   const done = overview.rows.filter((r) => r.status !== "new").length;
   const finished = mocks.filter((m) => m.submittedAt);
   const profile = profileFor(def, student);
+  const lost = def.papers ? pointsLost(paperRuns) : [];
+  const todays = schedule?.today && !schedule.today.done && schedule.today.paper ? schedule.today : null;
 
   return (
     <PageTransition>
@@ -166,13 +191,13 @@ export async function TestHubView({ prep }: { prep: Prep }) {
           {running ? (
             <section className="card card-raised hub-next" aria-labelledby="next-title">
               <h2 id="next-title" className="continue-title">
-                Your mock exam is still running
+                {running.kind === "paper" ? `${runTitle(running)} is still running` : "Your mock exam is still running"}
               </h2>
               <p className="text-2">
                 {minutesLeft(running, now)} min left. The clock kept going while you were away, as it would on the exam.
               </p>
               <Link className="btn btn-primary btn-block" href={`${MOCK_BASE}/${running.id}`}>
-                Back to the mock exam
+                {running.kind === "paper" ? `Back to ${runTitle(running)}` : "Back to the mock exam"}
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
             </section>
@@ -192,7 +217,7 @@ export async function TestHubView({ prep }: { prep: Prep }) {
               </Link>
               <Link className="btn btn-secondary btn-block" href={MOCK_BASE}>
                 <Timer size={18} aria-hidden="true" />
-                Take a timed mock exam
+                {def.papers ? (todays ? `Today's practice final: ${todays.kind === "retake" ? "retake " : ""}Practice Final ${todays.paper}` : "Practice finals") : "Take a timed mock exam"}
               </Link>
             </section>
           ) : (
@@ -200,10 +225,12 @@ export async function TestHubView({ prep }: { prep: Prep }) {
               <h2 id="next-title" className="continue-title">
                 Every problem is mastered
               </h2>
-              <p className="text-2">Check your timing and nerves with a full mock exam in the real format.</p>
+              <p className="text-2">
+                {def.papers ? "Check your timing and nerves with a practice final in the real format." : "Check your timing and nerves with a full mock exam in the real format."}
+              </p>
               <Link className="btn btn-primary btn-block" href={MOCK_BASE}>
                 <Timer size={18} aria-hidden="true" />
-                Take a timed mock exam
+                {def.papers ? "Practice finals" : "Take a timed mock exam"}
               </Link>
             </section>
           )}
@@ -215,14 +242,19 @@ export async function TestHubView({ prep }: { prep: Prep }) {
               </h2>
               <span className="pill pill-neutral">For fun</span>
             </div>
-            <p className="predict-line">
-              <strong className="predict-num num">{prediction.median}%</strong>
-              <span className="text-2">
-                likely <span className="num">{prediction.low}</span>–<span className="num">{prediction.high}%</span>
-              </span>
-            </p>
-            <ScoreStrip low={prediction.low} high={prediction.high} median={prediction.median} />
+            {prediction.paper ? (
+              <PointsLine p={prediction} />
+            ) : (
+              <p className="predict-line">
+                <strong className="predict-num num">{prediction.median}%</strong>
+                <span className="text-2">
+                  likely <span className="num">{prediction.low}</span>–<span className="num">{prediction.high}%</span>
+                </span>
+              </p>
+            )}
+            <ScoreStrip low={prediction.low} high={prediction.high} median={prediction.median} points={Boolean(prediction.paper)} />
             <p className="small text-2">{basisText(prediction)}</p>
+            {prediction.paper ? <PartBars label="Expected points by part" rows={predictedParts(def, prediction)} /> : null}
             {prediction.gains.length > 0 ? (
               <div className="gains">
                 <h3 className="small gains-title">Where your next points are</h3>
@@ -230,7 +262,10 @@ export async function TestHubView({ prep }: { prep: Prep }) {
                   {prediction.gains.slice(0, 3).map((g) => (
                     <li key={g.topic}>
                       <a href={`#topic-${g.topic}`}>{topicShort(def, g.topic)}</a>
-                      <span className="num text-2">up to +{Math.round(g.points)}</span>
+                      <span className="num text-2">
+                        up to +{Math.round(g.points)}
+                        {prediction.paper ? " points" : ""}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -252,6 +287,14 @@ export async function TestHubView({ prep }: { prep: Prep }) {
             </details>
           </section>
         </div>
+
+        {schedule ? (
+          <div className="section-gap">
+            <FinalsScheduleCard schedule={schedule} today={today} minutes={settings.minutes} mockHref={MOCK_BASE} scheduleHref={routesFor(prep).schedule} limit={5} />
+          </div>
+        ) : null}
+
+        {def.papers ? <LostCard def={def} lost={lost} mockHref={MOCK_BASE} /> : null}
 
         <section className="section-gap" aria-labelledby="topics-title">
           <div className="card-head">
@@ -315,7 +358,7 @@ export async function TestHubView({ prep }: { prep: Prep }) {
         <section className="card section-gap" aria-labelledby="mocks-title">
           <div className="card-head">
             <h2 id="mocks-title" className="card-title">
-              Mock exams
+              {def.papers ? "Your runs" : "Mock exams"}
             </h2>
             <Link className="card-link" href={MOCK_BASE}>
               <ClipboardCheck size={14} aria-hidden="true" />
@@ -324,26 +367,29 @@ export async function TestHubView({ prep }: { prep: Prep }) {
           </div>
           {finished.length === 0 ? (
             <p className="small text-2">
-              None yet. A full mock matches the real exam: {settings.problems} problems and {settings.tf} true/false in {settings.minutes} minutes.
-              A quick one takes {def.quick.minutes} minutes.
+              {def.papers
+                ? `None yet. A practice final matches the real Final: ${def.papers.slots.length} questions and 100 points in ${settings.minutes} minutes. A quick mock takes ${def.quick.minutes} minutes.`
+                : `None yet. A full mock matches the real exam: ${settings.problems} problems and ${settings.tf} true/false in ${settings.minutes} minutes. A quick one takes ${def.quick.minutes} minutes.`}
             </p>
           ) : (
             <ul className="list">
               {finished.map((m) => {
-                const s = scoreRun(m.itemIds, m.results ?? {}, mockShape(def, m.kind, settings));
+                const s = scoreRun(m.itemIds, m.results ?? {}, mockShape(def, m.kind, settings), m.kind);
                 return (
                   <li key={m.id}>
                     <Link className="row-link" href={`${MOCK_BASE}/${m.id}`}>
                       <span className="row-main">
                         <span className="row-title small">
-                          {m.kind === "full" ? "Full mock" : "Quick mock"}, {formatMonthDay(todayISO(m.submittedAt!))}
+                          {runTitle(m)}, {formatMonthDay(todayISO(m.submittedAt!))}
                         </span>
                         <span className="row-sub">
-                          {s.right} of {s.total} right{s.pending > 0 ? `, ${s.pending} still to check` : ""}
+                          {m.kind === "paper"
+                            ? `${s.pending > 0 ? `${s.pending} still to mark` : "All marked"}`
+                            : `${s.right} of ${s.total} right${s.pending > 0 ? `, ${s.pending} still to check` : ""}`}
                         </span>
                       </span>
                       <span className="num" style={{ fontWeight: 700 }}>
-                        {Math.round(m.score ?? s.score)}%
+                        {m.kind === "paper" ? `${pointsText(s.earned)} / 100` : `${Math.round(m.score ?? s.score)}%`}
                       </span>
                     </Link>
                   </li>
@@ -354,5 +400,58 @@ export async function TestHubView({ prep }: { prep: Prep }) {
         </section>
       </div>
     </PageTransition>
+  );
+}
+
+/** The questions on practice finals that lost points (by their latest mark), with a way back into each. */
+function LostCard({ def, lost, mockHref }: { def: TestDef; lost: LostPoints[]; mockHref: string }) {
+  const shown = lost.slice(0, 12);
+  const total = lost.reduce((m, l) => m + l.lost, 0);
+  return (
+    <section id="lost" className="card section-gap" aria-labelledby="lost-title">
+      <div className="card-head">
+        <h2 id="lost-title" className="card-title">
+          Points you lost in practice finals
+        </h2>
+        {lost.length > 0 ? <span className="small text-2 num">{pointsText(total)} points in all</span> : null}
+      </div>
+      {lost.length === 0 ? (
+        <p className="small text-2">
+          Nothing yet. After you mark a practice final, every question that missed points shows up here, biggest loss first, so the review day can
+          go straight to them. <Link href={mockHref}>Practice finals</Link>
+        </p>
+      ) : (
+        <ul className="list lost-list">
+          {shown.map((l) => {
+            const it = def.items.find((i) => i.id === l.itemId);
+            const walk = it && it.walk.length > 0 ? walkHref(def, it.id, 0) : null;
+            return (
+              <li key={l.itemId} className="lost-row">
+                <span className="row-main">
+                  <span className="row-title small">
+                    {it ? `${topicShort(def, it.topic)}, ${itemLabel(it)}` : l.itemId}
+                  </span>
+                  <span className="row-sub">
+                    Lost {pointsText(l.lost)} of {pointsText(l.possible)} {l.possible === 1 ? "point" : "points"} · <Link href={`${mockHref}/${l.runId}#q-${encodeURIComponent(l.itemId)}`}>Practice Final {l.paper}</Link>
+                  </span>
+                </span>
+                <span className="cluster">
+                  {walk ? (
+                    <Link className="btn btn-sm btn-secondary" href={walk} aria-label={`Walk through ${it ? itemLabel(it) : l.itemId}`}>
+                      <Route size={16} aria-hidden="true" />
+                      Walk through
+                    </Link>
+                  ) : null}
+                  <Link className="btn btn-sm btn-ghost" href={testHref(def, l.itemId)} aria-label={`Practice ${it ? itemLabel(it) : l.itemId}`}>
+                    Practice
+                  </Link>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {lost.length > shown.length ? <p className="small text-2">And {lost.length - shown.length} more with smaller losses.</p> : null}
+    </section>
   );
 }

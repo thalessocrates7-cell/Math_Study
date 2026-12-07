@@ -1,12 +1,16 @@
+import { testFor } from "@content/tests";
 import { problemLabel } from "@/components/Badges";
 import { PageTransition } from "@/components/PageTransition";
+import { FinalsScheduleCard } from "@/components/practice-test/PracticeFinals";
 import { StudyPlanView, type PlanProblem } from "@/components/plan/StudyPlanView";
 import { getDb } from "@/db/client";
 import { requireStudent } from "@/lib/auth";
 import { defaultSection, parseLevel } from "@/lib/checklist";
+import { mockBase } from "@/lib/practice-test";
 import type { Prep } from "@/lib/prep";
 import { loadChecks } from "@/server/checklist";
 import { loadStudentModel } from "@/server/model";
+import { getTestSettings } from "@/server/practice-test";
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -15,7 +19,11 @@ export async function PlanView({ prep, searchParams }: { prep: Prep; searchParam
   const student = await requireStudent();
   const sp = await searchParams;
   const db = await getDb();
-  const [loaded, checked] = await Promise.all([loadStudentModel(db, student, new Date(), prep), loadChecks(db, student.id, prep)]);
+  const [loaded, checked, testSettings] = await Promise.all([
+    loadStudentModel(db, student, new Date(), prep),
+    loadChecks(db, student.id, prep),
+    getTestSettings(db, prep),
+  ]);
   const final = prep === "final";
 
   const withProblems = new Set(loaded.problems.filter((p) => p.active).map((p) => p.sectionId));
@@ -55,6 +63,19 @@ export async function PlanView({ prep, searchParams }: { prep: Prep; searchParam
             </p>
           </div>
         </header>
+        {loaded.finals ? (
+          // The Final: practice-final days come first, and the plan below fits around them.
+          <div className="sched-top">
+            <FinalsScheduleCard
+              schedule={loaded.finals}
+              today={loaded.today}
+              minutes={testSettings.minutes}
+              mockHref={mockBase(testFor(prep))}
+              scheduleHref={loaded.routes.schedule}
+              limit={3}
+            />
+          </div>
+        ) : null}
         {initialSection ? (
           <StudyPlanView sections={sections} problems={planProblems} checked={[...checked]} initialSection={initialSection} initialLevel={initialLevel} prep={prep} />
         ) : final ? (

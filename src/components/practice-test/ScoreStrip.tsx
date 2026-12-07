@@ -11,7 +11,20 @@ const BANDS = [
   { grade: "A", from: 90, to: 100 },
 ] as const;
 
-export function ScoreStrip({ low, high, median, compact = false }: { low: number; high: number; median: number; compact?: boolean }) {
+/** `points`: the scale is a 100-point practice final (the label says points, not percent). */
+export function ScoreStrip({
+  low,
+  high,
+  median,
+  compact = false,
+  points = false,
+}: {
+  low: number;
+  high: number;
+  median: number;
+  compact?: boolean;
+  points?: boolean;
+}) {
   const lo = Math.max(0, Math.min(100, low));
   const hi = Math.max(lo, Math.min(100, high));
   const mid = Math.max(0, Math.min(100, median));
@@ -19,7 +32,7 @@ export function ScoreStrip({ low, high, median, compact = false }: { low: number
     <div
       className={compact ? "score-strip score-strip-compact" : "score-strip"}
       role="img"
-      aria-label={`Predicted score ${mid}%, likely between ${lo}% and ${hi}%.`}
+      aria-label={points ? `Predicted score about ${mid} of 100 points, likely between ${lo} and ${hi}.` : `Predicted score ${mid}%, likely between ${lo}% and ${hi}%.`}
     >
       <div className="score-track">
         {BANDS.map((b) => (
